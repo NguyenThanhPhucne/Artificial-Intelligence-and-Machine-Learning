@@ -176,7 +176,8 @@ def build_pipeline(
     Resampling before the split would let synthetic copies of test-like flows into training and
     inflate every score.
     """
-    steps: list[tuple[str, BaseEstimator]] = [("preprocess", build_preprocessor(X, include_dst_port))]
+    preprocess = build_preprocessor(X, include_dst_port)
+    steps: list[tuple[str, BaseEstimator]] = [("preprocess", preprocess)]
     if sampler is not None:
         steps.append(("resample", sampler))
     steps.append(("model", estimator))

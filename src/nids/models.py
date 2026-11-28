@@ -427,7 +427,11 @@ def fold_scores(run: SearchRun, metric: str) -> np.ndarray:
     return np.array([results[f"split{k}_test_{metric}"][best] for k in range(config.CV_FOLDS)])
 
 
-def out_of_fold_predictions(run: SearchRun, X: pd.DataFrame, y: pd.Series) -> np.ndarray:
+def out_of_fold_predictions(
+    run: SearchRun,
+    X: pd.DataFrame,
+    y: pd.Series,
+) -> np.ndarray:
     """Predict every training flow with a model that did not see it (same 5 folds).
 
     These out-of-fold predictions give a confusion matrix on "seen" data that is not inflated by
@@ -435,4 +439,5 @@ def out_of_fold_predictions(run: SearchRun, X: pd.DataFrame, y: pd.Series) -> np
     """
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
-        return cross_val_predict(clone(run.search.best_estimator_), X, y, cv=cv_splitter(), n_jobs=-1)
+        model, folds = clone(run.search.best_estimator_), cv_splitter()
+        return cross_val_predict(model, X, y, cv=folds, n_jobs=-1)
