@@ -351,6 +351,41 @@ def split_sample(sample: pd.DataFrame, test_size: float = config.TEST_SIZE, seed
     return Split(X_train, X_test, y_train, y_test)
 
 
+def seconds_of_day(timestamps: pd.Series) -> pd.Series:
+    """Seconds since midnight from CIC's "dd/mm/yyyy hh:mm:ss" strings, which use a 12-hour clock without AM/PM.
+
+    CIC lists the SSH attack at 14:01-15:31, and the file writes it as 02:01-03:31. The capture ran from
+    about 08:30 to 17:30, so hours 1-5 can only be afternoon and 8-12 morning or noon. Hours 6 and 7 never
+    occur; I raise an error rather than guess if they ever do.
+    """
+    clock = timestamps.astype(str).str.slice(11, 19)
+    hour = clock.str.slice(0, 2).astype(int)
+    if hour.isin([6, 7]).any():
+        raise ValueError("hour 6 or 7 is ambiguous on a 12-hour clock without AM/PM")
+    hour24 = np.where(hour <= 5, hour + 12, hour)
+    seconds = hour24 * 3600 + clock.str.slice(3, 5).astype(int) * 60 + clock.str.slice(6, 8).astype(int)
+    return pd.Series(seconds, index=timestamps.index)
+
+
+def time_ordered_split(sample: pd.DataFrame, test_size: float = config.TEST_SIZE) -> Split:
+    """Hold out the latest `test_size` of each class by time of day, as a check on the random split.
+
+    The random split puts near-identical flows of one attack session on both sides, so a model could
+    score well by recognising rows it has almost seen. Here every test flow comes after every training
+    flow of its class: the model must recognise later traffic of the same attack. I split within each
+    class because the two attacks never overlap in time; a single cut-off would leave one class without
+    training or test flows.
+    """
+    when = seconds_of_day(sample[config.TIMESTAMP_COL])
+    test_rows: list = []
+    for _, rows in sample.groupby(LABEL, observed=True).groups.items():
+        ordered = when.loc[rows].sort_values(kind="stable").index
+        test_rows.extend(ordered[int(round(len(ordered) * (1 - test_size))) :])
+    is_test = sample.index.isin(test_rows)
+    X, y = sample.drop(columns=LABEL), sample[LABEL]
+    return Split(X[~is_test], X[is_test], y[~is_test], y[is_test])
+
+
 def assert_no_leakage(split: Split) -> dict[str, int]:
     """Prove that no flow (in the de-duplication feature space) appears in both partitions.
 

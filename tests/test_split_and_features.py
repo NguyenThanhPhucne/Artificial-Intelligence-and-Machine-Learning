@@ -135,3 +135,30 @@ def test_shape_columns_never_include_the_label_or_text_columns():
     shape = features.shape_columns(X)
     assert config.LABEL_COL not in shape and "Timestamp" not in shape
     assert shape == ["Protocol", "Tot Fwd Pkts", "Bwd PSH Flags"]
+
+
+def test_seconds_of_day_reads_the_twelve_hour_clock_without_am_pm():
+    # CIC writes 14:05:30 as "02:05:30"; hours 1-5 are afternoon, 8-12 morning and noon.
+    stamps = pd.Series(["14/02/2018 02:05:30", "14/02/2018 12:00:00", "14/02/2018 08:30:00"])
+    assert data.seconds_of_day(stamps).tolist() == [14 * 3600 + 5 * 60 + 30, 12 * 3600, 8 * 3600 + 30 * 60]
+
+
+def test_seconds_of_day_refuses_an_ambiguous_hour():
+    with pytest.raises(ValueError):
+        data.seconds_of_day(pd.Series(["14/02/2018 07:00:00"]))
+
+
+def test_time_ordered_split_holds_out_the_latest_flows_of_each_class():
+    clock = [f"14/02/2018 {h:02d}:00:00" for h in (8, 9, 10, 11, 12, 1, 2, 3, 4, 5)]
+    sample = pd.DataFrame(
+        {
+            "Timestamp": clock * 2,
+            "x": range(20),
+            config.LABEL_COL: pd.Categorical(["Benign"] * 10 + ["SSH-Bruteforce"] * 10),
+        }
+    )
+    split = data.time_ordered_split(sample, test_size=0.2)
+    # the two latest flows (16:00 and 17:00) of each class are held out, nothing else
+    assert sorted(split.X_test["Timestamp"].str.slice(11, 13)) == ["04", "04", "05", "05"]
+    assert len(split.X_train) == 16 and not set(split.X_train.index) & set(split.X_test.index)
+    assert split.y_test.value_counts().to_dict() == {"Benign": 2, "SSH-Bruteforce": 2}

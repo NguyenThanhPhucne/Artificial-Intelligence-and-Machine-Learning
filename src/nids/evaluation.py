@@ -35,7 +35,7 @@ from sklearn.model_selection import (
 )
 from sklearn.neighbors import NearestNeighbors
 
-from . import config, models
+from . import config, data, models
 from .features import CorrelationFilter, build_pipeline
 
 SENTINEL_WINDOW_COLS = list(config.SENTINEL_NEGATIVE_COLS)
@@ -571,6 +571,30 @@ def grouped_cv(
         rows.append(row)
     table = pd.DataFrame(rows).set_index("fold")
     return (table, predictions) if return_predictions else table
+
+
+def time_split_row(model, X_test: pd.DataFrame, y_test: pd.Series, window: tuple[int, int]) -> dict[str, float]:
+    """Score a fitted model on the time-ordered test set and say where its errors fall.
+
+    A false alarm is a benign flow given an attack label. I count separately the false alarms inside
+    `window` (the first to the last SSH flow, in seconds of the day), because benign-labelled flows that
+    appear only while an attack runs may be attack traffic that CIC labelled benign (Liu et al.).
+    """
+    predicted = np.asarray(model.predict(X_test), dtype=object)
+    truth = y_test.astype(str).to_numpy()
+    benign = truth == "Benign"
+    false_alarm = benign & (predicted != "Benign")
+    when = data.seconds_of_day(X_test[config.TIMESTAMP_COL]).to_numpy()
+    in_window = (when >= window[0]) & (when <= window[1])
+    recalls = [float((predicted[truth == c] == c).mean()) for c in sorted(set(truth) - {"Benign"})]
+    return {
+        "errors": int((predicted != truth).sum()),
+        "false alarms": int(false_alarm.sum()),
+        "false alarms in SSH window": int((false_alarm & in_window).sum()),
+        "missed attacks": int((~benign & (predicted == "Benign")).sum()),
+        "attack recall min": min(recalls),
+        "macro F1": f1_score(truth, predicted, average="macro"),
+    }
 
 
 def unseen_day_report(model, flows: pd.DataFrame) -> pd.DataFrame:
