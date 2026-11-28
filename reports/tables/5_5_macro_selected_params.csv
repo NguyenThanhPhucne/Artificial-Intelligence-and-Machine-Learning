@@ -1,0 +1,9 @@
+model,model settings,SMOTE
+Decision Tree,"criterion=entropy, max_depth=15, min_samples_leaf=6","500 FTP, k=5"
+Random Forest,"max_depth=20, max_features=log2, n_estimators=113","1,000 FTP, k=5"
+Gaussian Naive Bayes,var_smoothing=0.0003772,"1,000 FTP, k=3"
+k-Nearest Neighbours,"weights=distance, n_neighbors=1, scaler=MinMaxScaler","500 FTP, k=5"
+Logistic Regression,"C=67.32, transform=symlog","500 FTP, k=5"
+Support Vector Machine,"C=26.37, kernel=linear, transform=symlog","2,000 FTP, k=3"
+Gradient Boosting,"l2_regularization=0.01207, learning_rate=0.04629, max_depth=3, max_iter=487, min_samples_leaf=29","1,000 FTP, k=5"
+Multi-layer Perceptron,"alpha=9.868e-06, hidden_layer_sizes=(128,), learning_rate_init=0.003805","1,000 FTP, k=3"

@@ -1,0 +1,10 @@
+,errors,false alarms,false alarms in SSH window,missed attacks,attack recall min,macro F1
+Decision Tree,89,88,87,0,0.888889,0.972842
+Random Forest,45,43,43,2,0.999121,0.996143
+Gaussian Naive Bayes,4,0,0,4,0.998243,0.999654
+k-Nearest Neighbours,42,42,42,0,1.0,0.996401
+Logistic Regression,42,42,41,0,1.0,0.978929
+Support Vector Machine,55,55,55,0,1.0,0.995298
+Gradient Boosting,88,88,88,0,1.0,0.992521
+Multi-layer Perceptron,45,45,45,0,1.0,0.996146
+Decision Tree without TCP settings,6,2,2,4,0.777778,0.957962

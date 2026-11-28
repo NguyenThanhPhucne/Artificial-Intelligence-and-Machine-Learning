@@ -108,19 +108,19 @@ model, and every model finds all FTP test flows.
 
 | Model | CV macro F1 | Test errors | Test FTP recall | Inference (ms / 1,000 flows) | CV macro F1 re-tuned without host fingerprint |
 |---|---|---|---|---|---|
-| Decision Tree (recommended for deployment) | 0.99534 ± 0.00890 | 1 | 9 / 9 | 0.53 | 0.99025 |
-| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 2.76 | 0.99025 |
-| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 1.03 | 0.99503 |
-| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 33.18 | 0.97928 |
-| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 1.17 | 0.97571 |
-| Support Vector Machine | 0.99547 ± 0.00891 | 2 | 9 / 9 | 2.18 | 0.98761 |
-| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 8.80 | 0.99036 |
-| Multi-layer Perceptron | 0.99534 ± 0.00884 | 3 | 9 / 9 | 0.80 | 0.98029 |
+| Decision Tree (recommended for deployment) | 0.99534 ± 0.00890 | 1 | 9 / 9 | 0.60 | 0.99025 |
+| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 3.04 | 0.99025 |
+| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 1.20 | 0.99503 |
+| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 33.55 | 0.97928 |
+| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 1.23 | 0.97571 |
+| Support Vector Machine | 0.99547 ± 0.00891 | 2 | 9 / 9 | 2.26 | 0.98761 |
+| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 7.37 | 0.99036 |
+| Multi-layer Perceptron | 0.99534 ± 0.00884 | 3 | 9 / 9 | 0.91 | 0.98029 |
 
 Exact figures, with bootstrap confidence intervals, are in `reports/tables/5_7_final_comparison.csv`; timings vary
 between runs. The rule fixed before the test set was opened (highest CV macro F1, ties within one standard deviation
 broken by speed) selects k-Nearest Neighbours. The Decision Tree is recommended for deployment: it is 0.00464 macro F1 below the leader,
-about 63 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
+about 56 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
 SMOTE helped beyond one standard deviation for no model, class weights and Tomek links brought no
 consistent benefit, and L1 regularisation keeps 19 of 69 features for Logistic Regression at
 macro F1 0.9830 (L2: 0.9671).
@@ -136,7 +136,7 @@ without those TCP columns, it flags 0% of GoldenEye and 0% of Slowloris
 (`reports/tables/5_6_unseen_day_tree_without_fingerprint.csv`): its unseen-day alarms come from recognising the
 attacking machines.
 
-Four further checks show what these scores do and do not measure:
+Five further checks show what these scores do and do not measure:
 
 - **Near-duplicate flows** (notebook 04, Step 6 e). In the scaled feature space of k-Nearest Neighbours
   (69 features), 99.6% of SSH test flows lie within 0.001 of a training flow; the median
@@ -159,6 +159,11 @@ Four further checks show what these scores do and do not measure:
   0.9823 with 3 errors and FTP recall 1.00; on 15 February it
   raises 0 false alarms and flags 0% of GoldenEye and
   0% of Slowloris flows.
+- **Time-ordered split** (notebook 04, Step 6 g, `reports/tables/5_6_time_ordered_split.csv`). Holding out the latest
+  20% of each class by time of day (the CIC clock has no AM/PM, so hours 1–5 are afternoon), the eight models miss at
+  most 4 attacks but raise 0–88 false alarms on 12,714 benign
+  flows; 99.5% of them fall while SSH was running, so some may be attack flows labelled benign. The
+  Decision Tree re-tuned without the TCP columns raises 2.
 
 ## Layout
 
