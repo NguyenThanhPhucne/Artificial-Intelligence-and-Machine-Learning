@@ -22,8 +22,9 @@ import pandas as pd
 from imblearn.over_sampling import SMOTE
 from scipy.stats import loguniform, randint
 from sklearn.base import BaseEstimator, clone
+from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
-from sklearn.exceptions import ConvergenceWarning
+from sklearn.exceptions import ConvergenceWarning, UndefinedMetricWarning
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import make_scorer, recall_score
 from sklearn.model_selection import (
@@ -242,6 +243,34 @@ def baseline_cv(name: str, X: pd.DataFrame, y: pd.Series, seed: int = config.SEE
             n_jobs=-1,
         )
     return pd.DataFrame(result)
+
+
+def dummy_baselines(X: pd.DataFrame, y: pd.Series, seed: int = config.SEED) -> pd.DataFrame:
+    """Score the chance level: a majority-class and a stratified random classifier (Week 5 lecture).
+
+    Both ignore the features and only learn the class shares of each training fold, so they set the floor every real
+    model must clear. I use the same folds and scorers as the search so the numbers are directly comparable. A class
+    that a classifier never predicts in a fold (always SSH and FTP for the majority classifier, sometimes FTP for the
+    random one) has undefined precision, scored 0; I silence that warning on purpose, and run with n_jobs=1 so the
+    filter applies in this process.
+    """
+    rows = {}
+    for strategy in ("most_frequent", "stratified"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UndefinedMetricWarning)
+            result = pd.DataFrame(
+                cross_validate(
+                    DummyClassifier(strategy=strategy, random_state=seed),
+                    X,
+                    y,
+                    cv=cv_splitter(seed),
+                    scoring=scorers(),
+                    n_jobs=1,
+                )
+            )
+        scores = result.filter(like="test_")
+        rows[strategy] = pd.concat([scores.mean().add_suffix("_mean"), scores.std(ddof=0).add_suffix("_std")])
+    return pd.DataFrame(rows).T
 
 
 @dataclass

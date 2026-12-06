@@ -159,3 +159,18 @@ def test_tomek_links_remove_only_majority_rows_and_only_during_fit():
     pipe = features.build_pipeline(flows, models.default_estimators()[models.NAIVE_BAYES], sampler=TomekLinks())
     pipe.fit(flows, labels)
     assert len(pipe.predict(flows)) == len(flows)
+
+
+def test_dummy_baselines_show_why_accuracy_misleads():
+    # 600 flows at 85 / 14 / 1%: six FTP flows, so every one of the five validation folds holds at least one.
+    rng = np.random.default_rng(3)
+    y = pd.Series(["Benign"] * 510 + ["SSH-Bruteforce"] * 84 + [models.MINORITY_CLASS] * 6)
+    X = pd.DataFrame({"Flow Duration": rng.exponential(1e5, len(y))})
+    table = models.dummy_baselines(X, y)
+    assert list(table.index) == ["most_frequent", "stratified"]
+    majority = table.loc["most_frequent"]
+    assert majority["test_recall_ftp_mean"] == 0
+    assert majority["test_accuracy_mean"] == pytest.approx(0.85, abs=0.005)
+    assert majority["test_f1_macro_mean"] < 0.4
+    assert table.loc["stratified", "test_f1_macro_mean"] < 0.5
+    assert "test_f1_macro_std" in table.columns
