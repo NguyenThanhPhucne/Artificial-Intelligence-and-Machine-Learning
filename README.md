@@ -108,19 +108,19 @@ model, and every model finds all FTP test flows.
 
 | Model | CV macro F1 | Test errors | Test FTP recall | Inference (ms / 1,000 flows) | CV macro F1 re-tuned without host fingerprint |
 |---|---|---|---|---|---|
-| Decision Tree (recommended for deployment) | 0.99534 ± 0.00890 | 1 | 9 / 9 | 0.60 | 0.99025 |
-| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 3.04 | 0.99025 |
-| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 1.20 | 0.99503 |
-| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 33.55 | 0.97928 |
-| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 1.23 | 0.97571 |
-| Support Vector Machine | 0.99547 ± 0.00891 | 2 | 9 / 9 | 2.26 | 0.98761 |
-| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 7.37 | 0.99036 |
-| Multi-layer Perceptron | 0.99534 ± 0.00884 | 3 | 9 / 9 | 0.91 | 0.98029 |
+| Decision Tree (recommended for deployment) | 0.99534 ± 0.00890 | 1 | 9 / 9 | 0.41 | 0.99025 |
+| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 2.29 | 0.99025 |
+| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 0.86 | 0.99503 |
+| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 36.09 | 0.97928 |
+| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 0.95 | 0.97571 |
+| Support Vector Machine | 0.99547 ± 0.00891 | 2 | 9 / 9 | 1.73 | 0.98761 |
+| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 4.92 | 0.99036 |
+| Multi-layer Perceptron | 0.99534 ± 0.00884 | 3 | 9 / 9 | 0.70 | 0.98029 |
 
 Exact figures, with bootstrap confidence intervals, are in `reports/tables/5_7_final_comparison.csv`; timings vary
 between runs. The rule fixed before the test set was opened (highest CV macro F1, ties within one standard deviation
 broken by speed) selects k-Nearest Neighbours. The Decision Tree is recommended for deployment: it is 0.00464 macro F1 below the leader,
-about 56 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
+about 88 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
 SMOTE helped beyond one standard deviation for no model, class weights and Tomek links brought no
 consistent benefit, and L1 regularisation keeps 19 of 69 features for Logistic Regression at
 macro F1 0.9830 (L2: 0.9671).
