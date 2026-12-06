@@ -11,6 +11,7 @@ in their scores come from the algorithms, not the setup.
 
 from __future__ import annotations
 
+import hashlib
 import time
 import warnings
 from dataclasses import dataclass
@@ -328,6 +329,42 @@ def run_search(
     return SearchRun(name, search, search_seconds, float(search.refit_time_), predict_ms)
 
 
+def data_fingerprint(X: pd.DataFrame, y: pd.Series | None = None) -> str:
+    """Return a SHA-256 of the data a cached result was computed from: values, row index, column names and labels.
+
+    The caches used to be keyed on the shape of X alone, so different data of the same size (another split, a
+    changed cleaning rule) would have reused stale results silently. `hash_pandas_object` hashes values and the
+    index but not column names, so I add the names myself.
+    """
+    digest = hashlib.sha256()
+    digest.update("\x1f".join(map(str, X.columns)).encode())
+    digest.update(pd.util.hash_pandas_object(X, index=True).to_numpy().tobytes())
+    if y is not None:
+        digest.update(pd.util.hash_pandas_object(y.astype(str), index=True).to_numpy().tobytes())
+    return digest.hexdigest()
+
+
+def _load_if_fresh(path: Path, X: pd.DataFrame, y: pd.Series | None = None) -> dict | None:
+    """Return a stored cache entry if it was computed from this data, else None.
+
+    An entry written before fingerprints existed carries only the shape; I accept it when the shape matches (the
+    notebooks' Colab package ships such files) and add the fingerprint, so later loads compare the data itself.
+    """
+    if not path.exists():
+        return None
+    # joblib unpickles arbitrary objects, so I only ever load files this module wrote itself into the local,
+    # git-ignored models/ folder; never point this at a downloaded file.
+    stored = joblib.load(path)
+    fingerprint = data_fingerprint(X, y)
+    if "fingerprint" in stored:
+        return stored if stored["fingerprint"] == fingerprint else None
+    if stored.get("shape") != X.shape:
+        return None
+    stored["fingerprint"] = fingerprint
+    joblib.dump(stored, path)
+    return stored
+
+
 def _cache_path(name: str, n_iter: int, seed: int, tag: str = "") -> Path:
     slug = name.lower().replace(" ", "_")
     return config.MODELS_DIR / f"{slug}_search_n{n_iter}_seed{seed}{'_' + tag if tag else ''}.joblib"
@@ -345,20 +382,17 @@ def load_or_run_search(
     """Return a cached search if one exists for these settings, otherwise run and cache it.
 
     Searching takes minutes, while rewriting the explanation around the results does not need a
-    refit. I key the cache on the model, n_iter and seed, and store the training-data shape with
+    refit. I key the cache on the model, n_iter and seed, and store a fingerprint of the training data with
     it so a cache built on different data is never reused silently. `tag` names a search on other columns
     (for example "nofp", without the attacking hosts' TCP settings) so it never overwrites the main cache.
     """
     path = _cache_path(name, n_iter, seed, tag)
-    if path.exists() and not force:
-        # joblib unpickles arbitrary objects, so I only ever load files this function wrote itself
-        # into the local, git-ignored models/ folder; never point this at a downloaded file.
-        cached = joblib.load(path)
-        if cached["shape"] == X.shape:
-            return cached["run"]
+    stored = None if force else _load_if_fresh(path, X, y)
+    if stored is not None:
+        return stored["run"]
     run = run_search(name, X, y, n_iter=n_iter, seed=seed)
     path.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"shape": X.shape, "run": run}, path)
+    joblib.dump({"shape": X.shape, "fingerprint": data_fingerprint(X, y), "run": run}, path)
     return run
 
 
@@ -387,11 +421,9 @@ def load_or_run_grid_search(
     scorers and refit metric, so the two searches differ only in how they choose the settings.
     """
     path = config.MODELS_DIR / f"decision_tree_grid_seed{seed}.joblib"
-    if path.exists() and not force:
-        # Only files this function wrote into the local, git-ignored models/ folder are loaded.
-        cached = joblib.load(path)
-        if cached["shape"] == X.shape:
-            return cached["search"], cached["seconds"]
+    stored = None if force else _load_if_fresh(path, X, y)
+    if stored is not None:
+        return stored["search"], stored["seconds"]
     search = GridSearchCV(
         estimator=build_pipeline(X, default_estimators(seed)[TREE], sampler=make_smote(seed)),
         param_grid=tree_grid(),
@@ -406,7 +438,7 @@ def load_or_run_grid_search(
     search.fit(X, y)
     seconds = time.perf_counter() - start
     path.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"shape": X.shape, "search": search, "seconds": seconds}, path)
+    joblib.dump({"shape": X.shape, "fingerprint": data_fingerprint(X, y), "search": search, "seconds": seconds}, path)
     return search, seconds
 
 
@@ -414,21 +446,19 @@ def cached(name: str, compute, X: pd.DataFrame, force: bool = False):
     """Return the cached result of an expensive analysis, computing and storing it if needed.
 
     Ablations, learning curves and the regularisation path take minutes (far longer on a 2-core
-    Colab machine) but are deterministic, so I store them under models/ keyed by name and by the
-    training-data shape, like the searches. `NIDS_FORCE_RETRAIN=1` rebuilds them.
+    Colab machine) but are deterministic, so I store them under models/ keyed by name and by a
+    fingerprint of the training features, like the searches. `NIDS_FORCE_RETRAIN=1` rebuilds them.
     """
     import os
 
     path = config.MODELS_DIR / f"{name}.joblib"
     force = force or os.environ.get("NIDS_FORCE_RETRAIN") == "1"
-    if path.exists() and not force:
-        # Only files written by this function into the local, git-ignored models/ folder are loaded.
-        stored = joblib.load(path)
-        if stored["shape"] == X.shape:
-            return stored["result"]
+    stored = None if force else _load_if_fresh(path, X)
+    if stored is not None:
+        return stored["result"]
     result = compute()
     path.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"shape": X.shape, "result": result}, path)
+    joblib.dump({"shape": X.shape, "fingerprint": data_fingerprint(X), "result": result}, path)
     return result
 
 

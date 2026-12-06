@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from nids import config, evaluation, models
@@ -28,3 +29,20 @@ def test_a_tag_gives_a_separate_cache_file_and_no_tag_keeps_the_old_name():
     assert old == config.MODELS_DIR / "decision_tree_search_n20_seed42.joblib"
     tagged = models._cache_path(models.TREE, 20, 42, tag="nofp")
     assert tagged.name == "decision_tree_search_n20_seed42_nofp.joblib" and tagged != old
+
+
+def test_seed_stability_rescores_fixed_pipelines_on_new_folds():
+    from sklearn.dummy import DummyClassifier
+    from sklearn.tree import DecisionTreeClassifier
+
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame({"a": rng.normal(size=200), "b": rng.normal(size=200)})
+    y = pd.Series(np.where(X["a"] > 0, "Benign", "SSH-Bruteforce"))
+    pipelines = {"tree": DecisionTreeClassifier(random_state=0), "dummy": DummyClassifier()}
+    table = evaluation.seed_stability(pipelines, X, y, seeds=(42, 0))
+    assert list(table.columns) == ["model", "seed", "cv_f1_macro", "cv_f1_macro_std"]
+    assert len(table) == 4
+    tree = table.set_index(["model", "seed"])["cv_f1_macro"]
+    assert tree[("tree", 0)] > tree[("dummy", 0)]
+    # Pipelines are cloned, not refitted in place: the caller's objects stay unfitted.
+    assert not hasattr(pipelines["tree"], "tree_")

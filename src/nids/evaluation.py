@@ -29,6 +29,7 @@ from sklearn.metrics import (
 from sklearn.model_selection import (
     KFold,
     StratifiedGroupKFold,
+    StratifiedKFold,
     cross_val_score,
     cross_validate,
     learning_curve,
@@ -465,6 +466,29 @@ def apply_selection_rule(cv_mean: pd.Series, cv_std: pd.Series, inference_ms: pd
     leader = cv_mean.idxmax()
     tied = cv_mean[cv_mean >= cv_mean[leader] - cv_std[leader]].index.tolist()
     return inference_ms[tied].idxmin(), tied
+
+
+def seed_stability(
+    pipelines: Mapping[str, BaseEstimator], X: pd.DataFrame, y: pd.Series, seeds: tuple[int, ...] = (42, 0, 1, 2, 3)
+) -> pd.DataFrame:
+    """Re-score fixed pipelines with stratified 5-fold CV under other shuffling seeds (Week 7: how folds are drawn).
+
+    My selection rule compares CV means that differ in the fourth decimal, and one FTP flow moves a fold's macro F1
+    by about 0.02, so I check whether the choice survives a different assignment of flows to folds. Nothing is
+    re-tuned: each pipeline keeps its settings and is cloned, so only the folds change. Seed 42 reproduces the
+    original folds and must give the original scores.
+    """
+    rows = []
+    for name, pipeline in pipelines.items():
+        for seed in seeds:
+            folds = StratifiedKFold(n_splits=config.CV_FOLDS, shuffle=True, random_state=seed)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", ConvergenceWarning)
+                scores = cross_val_score(clone(pipeline), X, y, cv=folds, scoring="f1_macro", n_jobs=-1)
+            rows.append(
+                {"model": name, "seed": seed, "cv_f1_macro": scores.mean(), "cv_f1_macro_std": scores.std(ddof=0)}
+            )
+    return pd.DataFrame(rows)
 
 
 def nearest_train_distance(

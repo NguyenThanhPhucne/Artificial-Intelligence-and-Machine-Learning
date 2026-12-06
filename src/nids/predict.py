@@ -1,8 +1,10 @@
-"""Label a new CICFlowMeter CSV with my recommended model (the Decision Tree).
+"""Label a new CICFlowMeter CSV with my recommended model, the Decision Tree without the attackers' TCP settings.
 
 The Week 6 lab ends by predicting on new data; this module does the same for flow files. It applies
 the row-wise cleaning from notebook 01 (non-finite and impossible negative values are dropped and
-counted) and then the fitted pipeline, which already contains every learned pre-processing step.
+counted) and then the fitted pipeline, which already contains every learned pre-processing step. The model never
+sees the window sizes or `Fwd Seg Size Min`: section 5 showed that, with them, the tree's alarms on a new day came from
+recognising the attacking machines rather than the attacks.
 
 Usage:  uv run python -m nids.predict path/to/flows.csv [--out predictions.csv]
 """
@@ -18,26 +20,30 @@ from sklearn.base import BaseEstimator
 
 from . import config, data, evaluation, models
 
-FINAL_MODEL_PATH = config.MODELS_DIR / "final_decision_tree.joblib"
+FINAL_MODEL_PATH = config.MODELS_DIR / "final_decision_tree_no_fingerprint.joblib"
 
 
 def load_or_fit_final_model() -> BaseEstimator:
-    """Return the recommended Decision Tree, fitted on the whole training set.
+    """Return the recommended Decision Tree, fitted on the whole training set without the host fingerprint.
 
     Notebook 04 saves this model. If the file is missing (for example in a fresh clone, because
     models/ is not in the repository), I rebuild it the same way: the Decision Tree configuration
-    with the best cross-validated macro F1 from the cached or re-run search (about 20 seconds),
-    refitted on the 60,000 training flows. I only load a file that this function or notebook 04 wrote
-    into the local models/ folder, because joblib files can execute code when loaded.
+    with the best cross-validated macro F1 from the cached or re-run search without the fingerprint
+    columns (about 20 seconds), refitted on the 60,000 training flows. I only load a file that this
+    function or notebook 04 wrote into the local models/ folder, because joblib files can execute code.
     """
     if FINAL_MODEL_PATH.exists():
-        return joblib.load(FINAL_MODEL_PATH)
-    split = data.load_split(data.load_sample())
-    run = models.load_or_run_search(models.TREE, split.X_train, split.y_train)
-    pipeline, _, _ = evaluation.selected_pipeline(run, "f1_macro")
-    model, _ = evaluation.fit_timed(pipeline, split.X_train, split.y_train)
-    FINAL_MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(model, FINAL_MODEL_PATH)
+        model = joblib.load(FINAL_MODEL_PATH)
+    else:
+        split = data.load_split(data.load_sample())
+        X_train = split.X_train.drop(columns=evaluation.HOST_FINGERPRINT_COLS)
+        run = models.load_or_run_search(models.TREE, X_train, split.y_train, tag="nofp")
+        pipeline, _, _ = evaluation.selected_pipeline(run, "f1_macro")
+        model, _ = evaluation.fit_timed(pipeline, X_train, split.y_train)
+        FINAL_MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(model, FINAL_MODEL_PATH)
+    if set(evaluation.HOST_FINGERPRINT_COLS) & set(model.feature_names_in_):
+        raise ValueError(f"{FINAL_MODEL_PATH.name} uses the attacking hosts' TCP settings; rebuild it")
     return model
 
 

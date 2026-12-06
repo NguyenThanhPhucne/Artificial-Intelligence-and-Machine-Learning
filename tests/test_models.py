@@ -174,3 +174,30 @@ def test_dummy_baselines_show_why_accuracy_misleads():
     assert majority["test_f1_macro_mean"] < 0.4
     assert table.loc["stratified", "test_f1_macro_mean"] < 0.5
     assert "test_f1_macro_std" in table.columns
+
+
+def test_data_fingerprint_changes_with_values_columns_and_labels():
+    X = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [4.0, 5.0, 6.0]})
+    y = pd.Series(["x", "y", "x"])
+    base = models.data_fingerprint(X, y)
+    assert base == models.data_fingerprint(X.copy(), y.copy())
+    assert base != models.data_fingerprint(X.assign(a=[1.0, 2.0, 4.0]), y)  # same shape, other values
+    assert base != models.data_fingerprint(X.rename(columns={"b": "c"}), y)  # same values, other column name
+    assert base != models.data_fingerprint(X, pd.Series(["x", "x", "y"]))  # other labels
+
+
+def test_cached_recomputes_when_the_data_changes_but_the_shape_does_not(tmp_path, monkeypatch):
+    import joblib
+
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
+    X1 = pd.DataFrame({"a": [1.0, 2.0]})
+    X2 = pd.DataFrame({"a": [5.0, 6.0]})
+    calls = []
+    assert models.cached("toy", lambda: calls.append(1) or "first", X1) == "first"
+    assert models.cached("toy", lambda: calls.append(1) or "again", X1) == "first"  # hit
+    assert models.cached("toy", lambda: calls.append(1) or "second", X2) == "second"  # same shape, new data
+    assert len(calls) == 2
+    # A cache written before fingerprints existed is accepted on shape and upgraded, not recomputed.
+    joblib.dump({"shape": X1.shape, "result": "old"}, tmp_path / "legacy.joblib")
+    assert models.cached("legacy", lambda: "recomputed", X1) == "old"
+    assert joblib.load(tmp_path / "legacy.joblib")["fingerprint"] == models.data_fingerprint(X1)
