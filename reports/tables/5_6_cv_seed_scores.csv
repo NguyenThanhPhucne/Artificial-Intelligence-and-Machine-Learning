@@ -1,0 +1,81 @@
+rule,model,seed,cv_f1_macro,cv_f1_macro_std
+main,Decision Tree,42,0.995336,0.008896
+main,Decision Tree,0,0.991353,0.010397
+main,Decision Tree,1,0.994551,0.010251
+main,Decision Tree,2,0.994551,0.010304
+main,Decision Tree,3,0.994508,0.010341
+main,Random Forest,42,0.995488,0.008917
+main,Random Forest,0,0.996032,0.007936
+main,Random Forest,1,0.995989,0.007807
+main,Random Forest,2,0.995509,0.008874
+main,Random Forest,3,0.995967,0.007797
+main,Gaussian Naive Bayes,42,0.999525,0.000295
+main,Gaussian Naive Bayes,0,0.999525,0.000201
+main,Gaussian Naive Bayes,1,0.999525,0.000176
+main,Gaussian Naive Bayes,2,0.999525,0.000295
+main,Gaussian Naive Bayes,3,0.999524,0.000346
+main,k-Nearest Neighbours,42,0.999978,4.3e-05
+main,k-Nearest Neighbours,0,0.999892,9.7e-05
+main,k-Nearest Neighbours,1,0.999957,5.3e-05
+main,k-Nearest Neighbours,2,0.999935,8.6e-05
+main,k-Nearest Neighbours,3,0.999978,4.3e-05
+main,Logistic Regression,42,0.983681,0.015515
+main,Logistic Regression,0,0.992457,0.014872
+main,Logistic Regression,1,0.979712,0.017677
+main,Logistic Regression,2,0.983626,0.014358
+main,Logistic Regression,3,0.985474,0.020541
+main,Support Vector Machine,42,0.995466,0.008907
+main,Support Vector Machine,0,0.995967,0.00785
+main,Support Vector Machine,1,0.995967,0.007851
+main,Support Vector Machine,2,0.995466,0.00896
+main,Support Vector Machine,3,0.995946,0.00784
+main,Gradient Boosting,42,0.995509,0.008928
+main,Gradient Boosting,0,0.996032,0.007882
+main,Gradient Boosting,1,0.990879,0.011203
+main,Gradient Boosting,2,0.995488,0.008863
+main,Gradient Boosting,3,0.990857,0.011284
+main,Multi-layer Perceptron,42,0.995337,0.008845
+main,Multi-layer Perceptron,0,0.999935,8.6e-05
+main,Multi-layer Perceptron,1,0.991412,0.010434
+main,Multi-layer Perceptron,2,0.992521,0.014796
+main,Multi-layer Perceptron,3,0.989356,0.021019
+without TCP settings,Decision Tree,42,0.990254,0.019008
+without TCP settings,Decision Tree,0,0.980465,0.029729
+without TCP settings,Decision Tree,1,0.990771,0.011214
+without TCP settings,Decision Tree,2,0.99027,0.011794
+without TCP settings,Decision Tree,3,0.990793,0.011282
+without TCP settings,Random Forest,42,0.990254,0.019223
+without TCP settings,Random Forest,0,0.980486,0.029799
+without TCP settings,Random Forest,1,0.990814,0.011249
+without TCP settings,Random Forest,2,0.99027,0.011841
+without TCP settings,Random Forest,3,0.990771,0.011253
+without TCP settings,Gaussian Naive Bayes,42,0.995034,0.009071
+without TCP settings,Gaussian Naive Bayes,0,0.995557,0.007971
+without TCP settings,Gaussian Naive Bayes,1,0.995557,0.007753
+without TCP settings,Gaussian Naive Bayes,2,0.995034,0.008964
+without TCP settings,Gaussian Naive Bayes,3,0.995578,0.00777
+without TCP settings,k-Nearest Neighbours,42,0.979276,0.01322
+without TCP settings,k-Nearest Neighbours,0,0.984062,0.014172
+without TCP settings,k-Nearest Neighbours,1,0.98416,0.019373
+without TCP settings,k-Nearest Neighbours,2,0.9925,0.014785
+without TCP settings,k-Nearest Neighbours,3,0.9925,0.014785
+without TCP settings,Logistic Regression,42,0.975712,0.019343
+without TCP settings,Logistic Regression,0,0.969903,0.020302
+without TCP settings,Logistic Regression,1,0.98066,0.024425
+without TCP settings,Logistic Regression,2,0.975722,0.014668
+without TCP settings,Logistic Regression,3,0.97911,0.027091
+without TCP settings,Support Vector Machine,42,0.987606,0.016603
+without TCP settings,Support Vector Machine,0,0.987595,0.010081
+without TCP settings,Support Vector Machine,1,0.980704,0.024459
+without TCP settings,Support Vector Machine,2,0.979157,0.011832
+without TCP settings,Support Vector Machine,3,0.984084,0.014324
+without TCP settings,Gradient Boosting,42,0.990362,0.019115
+without TCP settings,Gradient Boosting,0,0.987093,0.010578
+without TCP settings,Gradient Boosting,1,0.975798,0.032867
+without TCP settings,Gradient Boosting,2,0.990291,0.011906
+without TCP settings,Gradient Boosting,3,0.980278,0.019505
+without TCP settings,Multi-layer Perceptron,42,0.980289,0.021517
+without TCP settings,Multi-layer Perceptron,0,0.979593,0.011728
+without TCP settings,Multi-layer Perceptron,1,0.97765,0.029629
+without TCP settings,Multi-layer Perceptron,2,0.979712,0.017659
+without TCP settings,Multi-layer Perceptron,3,0.982448,0.025902

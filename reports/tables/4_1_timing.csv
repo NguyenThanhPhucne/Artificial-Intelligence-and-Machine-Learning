@@ -1,9 +1,9 @@
 model,search_seconds,fit_seconds,predict_ms_per_1000
-Decision Tree,20.354,0.4716,0.3693
-Random Forest,176.2684,3.7636,2.7072
-Gaussian Naive Bayes,17.6176,0.3252,1.0037
-k-Nearest Neighbours,569.8218,0.266,32.7278
-Logistic Regression,30.2093,0.7783,1.2344
-Support Vector Machine,152.7497,0.6734,2.0981
-Gradient Boosting,109.8307,4.0957,9.4612
-Multi-layer Perceptron,71.2977,7.0263,1.6568
+Decision Tree,17.9108,0.4155,0.3355
+Random Forest,131.565,3.0429,2.1341
+Gaussian Naive Bayes,14.6877,0.2574,0.8601
+k-Nearest Neighbours,482.1051,0.2411,30.571
+Logistic Regression,24.4712,0.6315,0.9893
+Support Vector Machine,122.888,0.5835,1.7968
+Gradient Boosting,87.1546,2.3698,6.0942
+Multi-layer Perceptron,54.3125,4.4442,1.3713

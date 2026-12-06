@@ -67,15 +67,16 @@ All randomness is seeded (seed 42); a full refit reproduces every reported table
 
 ## Predict new flows
 
-The recommended model (the Decision Tree) labels any CSV with the CICFlowMeter columns of CSE-CIC-IDS2018:
+The recommended model, the Decision Tree re-tuned without the attacking hosts' TCP settings (window sizes and
+`Fwd Seg Size Min`), labels any CSV with the CICFlowMeter columns of CSE-CIC-IDS2018:
 
 ```bash
 uv run python -m nids.predict "IDS 2018 Intrusion CSVs (CSE-CIC-IDS2018)/02-15-2018.csv" --out predictions.csv
 ```
 
 It applies the same row-wise cleaning as notebook 01 (rows with Infinity, NaN or impossible negative values are dropped
-and counted), then the fitted pipeline. Notebook 04 saves the model to `models/final_decision_tree.joblib`; in a fresh
-clone the command rebuilds it from the search in about 20 seconds. The model only knows Benign, FTP-BruteForce and
+and counted), then the fitted pipeline. Notebook 04 saves the model to `models/final_decision_tree_no_fingerprint.joblib`;
+in a fresh clone the command rebuilds it from the search in about 20 seconds. The model only knows Benign, FTP-BruteForce and
 SSH-Bruteforce, so every other attack is given one of these three labels.
 
 ## Run on Google Colab
@@ -108,19 +109,19 @@ model, and every model finds all FTP test flows.
 
 | Model | CV macro F1 | Test errors | Test FTP recall | Inference (ms / 1,000 flows) | CV macro F1 re-tuned without host fingerprint |
 |---|---|---|---|---|---|
-| Decision Tree (recommended for deployment) | 0.99534 ± 0.00890 | 1 | 9 / 9 | 0.41 | 0.99025 |
-| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 2.30 | 0.99025 |
-| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 0.84 | 0.99503 |
-| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 32.26 | 0.97928 |
-| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 1.02 | 0.97571 |
-| Support Vector Machine | 0.99547 ± 0.00891 | 2 | 9 / 9 | 1.77 | 0.98761 |
-| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 6.31 | 0.99036 |
-| Multi-layer Perceptron | 0.99534 ± 0.00884 | 3 | 9 / 9 | 0.70 | 0.98029 |
+| Decision Tree (deployment criterion; served without the TCP columns) | 0.99534 ± 0.00890 | 1 | 9 / 9 | 0.34 | 0.99025 |
+| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 2.31 | 0.99025 |
+| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 0.83 | 0.99503 |
+| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 29.63 | 0.97928 |
+| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 1.01 | 0.97571 |
+| Support Vector Machine | 0.99547 ± 0.00891 | 2 | 9 / 9 | 1.84 | 0.98761 |
+| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 9.56 | 0.99036 |
+| Multi-layer Perceptron | 0.99534 ± 0.00884 | 3 | 9 / 9 | 0.60 | 0.98029 |
 
 Exact figures, with bootstrap confidence intervals, are in `reports/tables/5_7_final_comparison.csv`; timings vary
 between runs. The rule fixed before the test set was opened (highest CV macro F1, ties within one standard deviation
-broken by speed) selects k-Nearest Neighbours. The Decision Tree is recommended for deployment: it is 0.00464 macro F1 below the leader,
-about 79 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
+broken by speed) selects k-Nearest Neighbours. The Decision Tree meets the deployment criterion: it is 0.00464 macro F1 below the leader,
+about 87 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
 SMOTE helped beyond one standard deviation for no model, class weights and Tomek links brought no
 consistent benefit, and L1 regularisation keeps 19 of 69 features for Logistic Regression at
 macro F1 0.9830 (L2: 0.9671).
@@ -136,7 +137,7 @@ without those TCP columns, it flags 0% of GoldenEye and 0% of Slowloris
 (`reports/tables/5_6_unseen_day_tree_without_fingerprint.csv`): its unseen-day alarms come from recognising the
 attacking machines.
 
-Five further checks show what these scores do and do not measure:
+Six further checks show what these scores do and do not measure:
 
 - **Near-duplicate flows** (notebook 04, Step 6 e). In the scaled feature space of k-Nearest Neighbours
   (69 features), 99.6% of SSH test flows lie within 0.001 of a training flow; the median
@@ -158,12 +159,16 @@ Five further checks show what these scores do and do not measure:
   again selects the Decision Tree (CV 0.99025 ± 0.01901). Scored once on the test set it reaches macro F1
   0.9823 with 3 errors and FTP recall 1.00; on 15 February it
   raises 0 false alarms and flags 0% of GoldenEye and
-  0% of Slowloris flows.
+  0% of Slowloris flows. This re-tuned tree is the model `nids.predict` serves.
 - **Time-ordered split** (notebook 04, Step 6 g, `reports/tables/5_6_time_ordered_split.csv`). Holding out the latest
   20% of each class by time of day (the CIC clock has no AM/PM, so hours 1–5 are afternoon), the eight models miss at
   most 4 attacks but raise 0–88 false alarms on 12,714 benign
   flows; 99.5% of them fall while SSH was running, so some may be attack flows labelled benign. The
   Decision Tree re-tuned without the TCP columns raises 2.
+- **Other fold seeds** (notebook 04, Step 6 h). Re-scoring the same settings on stratified folds shuffled with 5
+  seeds (the original 42 and four more), the rule selects k-Nearest Neighbours 4 of 5 times, otherwise the Multi-layer Perceptron; the
+  Decision Tree stays within 0.01 macro F1 of the leader 5 of 5 times (CV 0.9914–0.9953),
+  and the rule without the TCP columns selects the Decision Tree 4 of 5 times, otherwise the Gaussian Naive Bayes.
 
 ## Layout
 

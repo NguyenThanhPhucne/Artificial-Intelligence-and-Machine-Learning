@@ -1,0 +1,11 @@
+seed,rule,leader,tied,selected,tree gap to leader
+42,main,k-Nearest Neighbours,k-Nearest Neighbours,k-Nearest Neighbours,0.004642
+42,without TCP settings,Gaussian Naive Bayes,"Decision Tree, Random Forest, Gaussian Naive Bayes, Support Vector Machine and Gradient Boosting",Decision Tree,0.00478
+0,main,Multi-layer Perceptron,k-Nearest Neighbours and Multi-layer Perceptron,Multi-layer Perceptron,0.008582
+0,without TCP settings,Gaussian Naive Bayes,Gaussian Naive Bayes and Support Vector Machine,Gaussian Naive Bayes,0.015092
+1,main,k-Nearest Neighbours,k-Nearest Neighbours,k-Nearest Neighbours,0.005406
+1,without TCP settings,Gaussian Naive Bayes,"Decision Tree, Random Forest and Gaussian Naive Bayes",Decision Tree,0.004786
+2,main,k-Nearest Neighbours,k-Nearest Neighbours,k-Nearest Neighbours,0.005384
+2,without TCP settings,Gaussian Naive Bayes,"Decision Tree, Random Forest, Gaussian Naive Bayes, k-Nearest Neighbours and Gradient Boosting",Decision Tree,0.004764
+3,main,k-Nearest Neighbours,k-Nearest Neighbours,k-Nearest Neighbours,0.00547
+3,without TCP settings,Gaussian Naive Bayes,"Decision Tree, Random Forest, Gaussian Naive Bayes and k-Nearest Neighbours",Decision Tree,0.004785
