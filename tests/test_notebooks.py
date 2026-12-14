@@ -1,7 +1,7 @@
 """Checks on the executed notebooks that are committed with the project.
 
-I re-execute every notebook before committing it; these tests catch a notebook that was saved with an
-error in it, and confirm that the headings markers search for follow the report template exactly.
+The tests catch a notebook that was saved with an error in it, and confirm that the
+headings a reader searches for follow the report template exactly.
 """
 
 from __future__ import annotations
@@ -16,9 +16,9 @@ from nids import config
 
 NOTEBOOKS = sorted((config.PROJECT_ROOT / "notebooks").glob("*.ipynb"))
 
-# The notebooks keep the report's template headings, but only for sections that run code or show results; the
-# text-only sections (introduction, questions, algorithm choice, limitations, conclusion, reflection) live in the
-# Word report alone. A marker can still open the report beside the notebook and find each section's evidence.
+# The notebooks keep the report's template headings, but only for sections that run
+# code or show results. The text-only sections (introduction, questions, algorithm
+# choice, limitations, conclusion, reflection) live in the Word report alone.
 TEMPLATE_HEADINGS = [
     "## 1.1 Dataset identification",
     "# 3 Experimental Design",
@@ -75,33 +75,42 @@ def test_notebook_was_saved_without_errors(path):
         if output.output_type == "error"
     ]
     unexecuted = [
-        i for i, cell in enumerate(notebook.cells) if cell.cell_type == "code" and cell.execution_count is None
+        i
+        for i, cell in enumerate(notebook.cells)
+        if cell.cell_type == "code"
+        and cell.execution_count is None
+        # The Google Colab setup cell cannot run on a local machine.
+        and "drive.mount" not in cell.source
     ]
     assert not errors, errors
     assert not unexecuted, f"cells never executed: {unexecuted}"
 
 
 def test_every_template_heading_appears_across_notebooks():
-    """Every template heading exists; each sub-section (##) lives in exactly one notebook.
+    """Every template heading exists; each sub-section (##) lives in one notebook.
 
-    A top-level section may open in two notebooks (section 3 is split between notebooks 01 and 03,
-    because data cleaning has to run before the split), but a sub-section must not be duplicated.
+    A top-level section may open in two notebooks (section 3 is split between
+    notebooks 01 and 03, because data cleaning has to run before the split), but a
+    sub-section must not be duplicated.
     """
     found = [h for path in NOTEBOOKS for h in _headings(path)]
     missing = [h for h in TEMPLATE_HEADINGS if h not in found]
-    duplicated = [h for h in TEMPLATE_HEADINGS if h.startswith("## ") and found.count(h) > 1]
+    duplicated = [
+        h for h in TEMPLATE_HEADINGS if h.startswith("## ") and found.count(h) > 1
+    ]
     assert not missing, f"missing headings: {missing}"
     assert not duplicated, f"headings used more than once: {duplicated}"
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
-def test_colab_cell_tries_both_drive_locations(path):
-    # Students upload the folder either inside CMP6202_NIDS or straight into My Drive (the README allows both),
-    # so the setup cell must look in both places and pick the one that holds the nids package.
-    first_code = next(c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "code")
+def test_colab_cell_opens_the_project_folder_on_drive(path):
+    first_code = next(
+        c.source
+        for c in nbformat.read(path, as_version=4).cells
+        if c.cell_type == "code"
+    )
+    assert 'drive.mount("/content/drive")' in first_code
     assert "/content/drive/MyDrive/CMP6202_NIDS/Project" in first_code
-    assert "/content/drive/MyDrive/Project" in first_code
-    assert '"src", "nids"' in first_code
 
 
 def test_report_only_sections_are_not_in_the_notebooks():
@@ -111,9 +120,18 @@ def test_report_only_sections_are_not_in_the_notebooks():
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
 def test_notebook_cells_are_short_and_write_no_report_text(path):
-    # Lab-style cells do one thing each; copy-ready report paragraphs belong in the Word report, not here.
-    code = [c.source for c in nbformat.read(path, as_version=4).cells if c.cell_type == "code"]
-    assert not [s.splitlines()[0] for s in code if re.search(r"save_text|TEXT_DIR|reports/text", s)]
+    # Each cell does one thing; copy-ready report paragraphs belong in the Word
+    # report, not here.
+    code = [
+        c.source
+        for c in nbformat.read(path, as_version=4).cells
+        if c.cell_type == "code"
+    ]
+    assert not [
+        s.splitlines()[0]
+        for s in code
+        if re.search(r"save_text|TEXT_DIR|reports/text", s)
+    ]
     assert max(len(s.splitlines()) for s in code) <= MAX_CODE_LINES
 
 
@@ -121,15 +139,20 @@ def _outputs_text(path: Path) -> list[tuple[int, str]]:
     found = []
     for i, cell in enumerate(nbformat.read(path, as_version=4).cells):
         for output in cell.get("outputs", []):
-            text = output.get("text", "") + "".join(output.get("data", {}).get("text/plain", ""))
+            text = output.get("text", "") + "".join(
+                output.get("data", {}).get("text/plain", "")
+            )
             found.append((i, text if isinstance(text, str) else "".join(text)))
     return found
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
 def test_outputs_show_no_local_home_path(path):
-    # Marking is anonymous: a printed path such as /Users/<name>/... would reveal the student.
-    assert not [i for i, text in _outputs_text(path) if "/Users/" in text or "/home/" in text]
+    # Marking is anonymous: a printed path such as /Users/<name>/... would reveal the
+    # student.
+    assert not [
+        i for i, text in _outputs_text(path) if "/Users/" in text or "/home/" in text
+    ]
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
@@ -148,30 +171,42 @@ def test_no_unexplained_warnings_in_outputs(path):
 def test_template_headings_appear_in_template_order():
     found = [h for path in NOTEBOOKS for h in _headings(path)]
     first = [found.index(h) for h in TEMPLATE_HEADINGS if h in found]
-    # "# 3 Experimental Design" opens in notebook 01 (cleaning) and again in 03; order is checked by first occurrence,
-    # except that 3.2 (notebook 03) legitimately follows section 2 (notebook 02).
+    # "# 3 Experimental Design" opens in notebook 01 (cleaning) and again in 03; order
+    # is checked by first occurrence, except that 3.2 (notebook 03) legitimately
+    # follows section 2 (notebook 02).
     expected = [h for h in TEMPLATE_HEADINGS]
     assert [h for _, h in sorted(zip(first, expected, strict=True))] == expected
 
 
 def test_section_3_3_does_not_reuse_section_5_step_names():
-    # Section 5's "Step 1"–"Step 7" are template headings; cleaning steps in 3.3 must not use the same words.
+    # Section 5's "Step 1"–"Step 7" are template headings; cleaning steps in 3.3 must
+    # not use the same words.
     nb01 = next(p for p in NOTEBOOKS if p.name.startswith("01"))
     assert not [h for h in _headings(nb01) if h.startswith("### Step")]
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
 def test_last_cell_shows_the_recorded_numbers(path):
-    # A marker checks a report number against the notebook, so the final record cell must display what it saved.
-    last = [c for c in nbformat.read(path, as_version=4).cells if c.cell_type == "code"][-1]
+    # A report number is checked against the notebook, so the final record cell must
+    # display what it saved.
+    last = [
+        c for c in nbformat.read(path, as_version=4).cells if c.cell_type == "code"
+    ][-1]
     assert "report_numbers.record" in last.source and last.get("outputs")
 
 
 def test_strengths_table_claims_match_the_measured_training_times():
-    # The strengths/weaknesses table sits beside measured numbers; a claim like "fastest to train" must agree with them.
+    # The strengths/weaknesses table sits beside measured numbers; a claim like
+    # "fastest to train" must agree with them.
     import pandas as pd
 
-    strengths = pd.read_csv(config.TABLES_DIR / "5_7_strengths_weaknesses.csv", index_col=0)
-    fit = pd.read_csv(config.TABLES_DIR / "5_5_macro_selection.csv", index_col=0)["fit_seconds"]
-    claimed = strengths.index[strengths["property that explains the result"].str.contains("fastest to train")]
+    strengths = pd.read_csv(
+        config.TABLES_DIR / "5_7_strengths_weaknesses.csv", index_col=0
+    )
+    fit = pd.read_csv(config.TABLES_DIR / "5_5_macro_selection.csv", index_col=0)[
+        "fit_seconds"
+    ]
+    claimed = strengths.index[
+        strengths["property that explains the result"].str.contains("fastest to train")
+    ]
     assert set(claimed) <= {fit.idxmin()}

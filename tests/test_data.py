@@ -1,4 +1,4 @@
-"""Tests for the data-preparation step (cleaning, de-duplication, sampling, saved artefacts)."""
+"""Tests for data preparation: cleaning, de-duplication, sampling and artefacts."""
 
 from __future__ import annotations
 
@@ -55,7 +55,10 @@ def test_flow_hash_ignores_timestamp_and_port_but_not_features():
     chunk = _chunk(
         [
             {},
-            {"Timestamp": "14/02/2018 09:00:00", "Dst Port": 21.0},  # same flow, other time/port
+            {
+                "Timestamp": "14/02/2018 09:00:00",
+                "Dst Port": 21.0,
+            },  # same flow, other time/port
             {"Flow Duration": 101.0},  # different flow
             {"Flow Duration": 0.0},
             {"Flow Duration": -0.0},  # -0.0 must equal 0.0
@@ -68,7 +71,9 @@ def test_flow_hash_ignores_timestamp_and_port_but_not_features():
 
 
 def test_allocation_keeps_rare_class_whole_and_sums_exactly():
-    counts = pd.Series({"Benign": 525_240, "FTP-BruteForce": 46, "SSH-Bruteforce": 94_041})
+    counts = pd.Series(
+        {"Benign": 525_240, "FTP-BruteForce": 46, "SSH-Bruteforce": 94_041}
+    )
     allocation = data.allocate_with_floor(counts, 75_000, floor=2_000)
     assert allocation.sum() == 75_000
     assert allocation["FTP-BruteForce"] == 46
@@ -100,8 +105,8 @@ def test_stratified_sample_is_deterministic():
     first = data.stratified_sample(flows, n_total=100, floor=10, seed=42)
     second = data.stratified_sample(flows, n_total=100, floor=10, seed=42)
     assert first.equals(second)
-    # Proportional shares would be a=90, b=9.5, c=0.5: b is lifted to the floor (10), c is kept
-    # whole (5 rows < floor) and a receives the remaining 85.
+    # Proportional shares would be a=90, b=9.5, c=0.5: b is lifted to the floor (10),
+    # c is kept whole (5 rows < floor) and a receives the remaining 85.
     assert first["Label"].value_counts().to_dict() == {"a": 85, "b": 10, "c": 5}
 
 
@@ -112,10 +117,11 @@ def test_feature_reference_covers_exactly_the_raw_columns():
     assert reference["csv_column"].tolist() == data.raw_columns()
 
 
-# --- Saved artefacts (skipped until notebook 01 has been run) ------------------------------------
+# --- Saved artefacts (skipped until notebook 01 has been run) --------------------
 
 needs_sample = pytest.mark.skipif(
-    not config.SAMPLE_PARQUET.exists(), reason="run notebooks/01_data_preparation.ipynb first"
+    not config.SAMPLE_PARQUET.exists(),
+    reason="run notebooks/01_data_preparation.ipynb first",
 )
 
 
@@ -124,7 +130,9 @@ def test_saved_sample_has_no_duplicate_or_contradictory_flows():
     sample = data.load_sample()
     hashes = data.flow_hash(sample)
     assert len(sample) == config.SAMPLE_SIZE
-    assert hashes.is_unique, "every flow in the sample must be unique in the main feature space"
+    assert hashes.is_unique, (
+        "every flow in the sample must be unique in the main feature space"
+    )
     assert not sample.isna().any().any()
     assert np.isfinite(sample[data.feature_columns(sample)].to_numpy()).all()
 

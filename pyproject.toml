@@ -44,10 +44,12 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 
 [tool.ruff]
-line-length = 120
+line-length = 88
 target-version = "py312"
 extend-exclude = ["dev", "ERASER", "report", "notebooks"]
 
 [tool.ruff.lint]
 # pyflakes, pycodestyle, import order, bugbear, pyupgrade, simplify
 select = ["F", "E", "W", "I", "B", "UP", "SIM"]
+# An if/else block often reads more clearly than a nested conditional expression.
+ignore = ["SIM108"]

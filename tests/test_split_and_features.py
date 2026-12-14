@@ -1,4 +1,4 @@
-"""Tests for the train/test split, the leakage check and the base preprocessing pipeline."""
+"""Tests for the split, the leakage check and the base preprocessing pipeline."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ from sklearn.linear_model import LogisticRegression
 from nids import config, data, features
 
 needs_sample = pytest.mark.skipif(
-    not config.SAMPLE_PARQUET.exists(), reason="run notebooks/01_data_preparation.ipynb first"
+    not config.SAMPLE_PARQUET.exists(),
+    reason="run notebooks/01_data_preparation.ipynb first",
 )
 
 
@@ -21,7 +22,7 @@ def split() -> data.Split:
 
 
 def _toy_flows() -> pd.DataFrame:
-    """A small frame with the columns my preprocessing expects, including one constant column."""
+    """A small frame with the expected columns, including one constant column."""
     rng = np.random.default_rng(0)
     n = 120
     return pd.DataFrame(
@@ -102,15 +103,24 @@ def test_smote_runs_only_inside_fit():
     flows = _toy_flows()
     y = np.array(["a"] * 100 + ["b"] * 20)
     pipe = features.build_pipeline(
-        flows, LogisticRegression(max_iter=500), sampler=SMOTE(k_neighbors=3, random_state=0)
+        flows,
+        LogisticRegression(max_iter=500),
+        sampler=SMOTE(k_neighbors=3, random_state=0),
     )
     pipe.fit(flows, y)
-    # imblearn skips samplers at predict time: one prediction per input row, no synthetic rows.
+    # imblearn skips samplers at predict time: one prediction per input row, no
+    # synthetic rows.
     assert len(pipe.predict(flows)) == len(flows)
 
 
 def test_timing_columns_on_a_toy_frame_keeps_order_and_skips_shape_columns():
-    cols = ["Protocol", "Flow Duration", "Tot Fwd Pkts", "Flow Byts/s", "Init Fwd Win Byts"]
+    cols = [
+        "Protocol",
+        "Flow Duration",
+        "Tot Fwd Pkts",
+        "Flow Byts/s",
+        "Init Fwd Win Byts",
+    ]
     assert features.timing_columns(cols) == ["Flow Duration", "Flow Byts/s"]
 
 
@@ -127,7 +137,9 @@ def test_shape_columns_are_the_model_columns_without_timing(split):
     shape = features.shape_columns(split.X_train)
     _, numeric = features.model_columns(split.X_train)
     assert "Protocol" in shape and "Dst Port" not in shape
-    assert set(shape) == ({"Protocol"} | set(numeric)) - set(features.timing_columns(split.X_train.columns))
+    assert set(shape) == ({"Protocol"} | set(numeric)) - set(
+        features.timing_columns(split.X_train.columns)
+    )
 
 
 def test_shape_columns_never_include_the_label_or_text_columns():
@@ -139,8 +151,14 @@ def test_shape_columns_never_include_the_label_or_text_columns():
 
 def test_seconds_of_day_reads_the_twelve_hour_clock_without_am_pm():
     # CIC writes 14:05:30 as "02:05:30"; hours 1-5 are afternoon, 8-12 morning and noon.
-    stamps = pd.Series(["14/02/2018 02:05:30", "14/02/2018 12:00:00", "14/02/2018 08:30:00"])
-    assert data.seconds_of_day(stamps).tolist() == [14 * 3600 + 5 * 60 + 30, 12 * 3600, 8 * 3600 + 30 * 60]
+    stamps = pd.Series(
+        ["14/02/2018 02:05:30", "14/02/2018 12:00:00", "14/02/2018 08:30:00"]
+    )
+    assert data.seconds_of_day(stamps).tolist() == [
+        14 * 3600 + 5 * 60 + 30,
+        12 * 3600,
+        8 * 3600 + 30 * 60,
+    ]
 
 
 def test_seconds_of_day_refuses_an_ambiguous_hour():
@@ -159,6 +177,13 @@ def test_time_ordered_split_holds_out_the_latest_flows_of_each_class():
     )
     split = data.time_ordered_split(sample, test_size=0.2)
     # the two latest flows (16:00 and 17:00) of each class are held out, nothing else
-    assert sorted(split.X_test["Timestamp"].str.slice(11, 13)) == ["04", "04", "05", "05"]
-    assert len(split.X_train) == 16 and not set(split.X_train.index) & set(split.X_test.index)
+    assert sorted(split.X_test["Timestamp"].str.slice(11, 13)) == [
+        "04",
+        "04",
+        "05",
+        "05",
+    ]
+    assert len(split.X_train) == 16 and not set(split.X_train.index) & set(
+        split.X_test.index
+    )
     assert split.y_test.value_counts().to_dict() == {"Benign": 2, "SSH-Bruteforce": 2}

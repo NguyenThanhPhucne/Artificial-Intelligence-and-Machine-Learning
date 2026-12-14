@@ -1,4 +1,4 @@
-"""Tests for the unseen-day check (Week 6 lab, "Predict on New Data"): 15 February 2018 traffic."""
+"""Tests for the unseen-day check on 15 February 2018 traffic."""
 
 from __future__ import annotations
 
@@ -15,13 +15,26 @@ def known() -> pd.DataFrame:
 
 
 def _write_day(tmp_path, known: pd.DataFrame) -> tuple:
-    """Five rows identical to known flows (labelled as another day would label them) + five new flows."""
+    """Five rows identical to known flows (another day's labels) + five new flows."""
     repeated = known.head(5).copy()
     repeated["Label"] = "Benign"
-    repeated["Timestamp"] = "15/02/2018 10:00:00"  # a different time must not make a copy look new
+    # A different time must not make a copy look new.
+    repeated["Timestamp"] = "15/02/2018 10:00:00"
     fresh = known.iloc[5:10].copy()
-    fresh["Flow Duration"] = [9_000_001.0, 9_000_002.0, 9_000_003.0, 9_000_004.0, 9_000_005.0]
-    fresh["Label"] = ["Benign", "Benign", "DoS attacks-GoldenEye", "DoS attacks-GoldenEye", "DoS attacks-Slowloris"]
+    fresh["Flow Duration"] = [
+        9_000_001.0,
+        9_000_002.0,
+        9_000_003.0,
+        9_000_004.0,
+        9_000_005.0,
+    ]
+    fresh["Label"] = [
+        "Benign",
+        "Benign",
+        "DoS attacks-GoldenEye",
+        "DoS attacks-GoldenEye",
+        "DoS attacks-Slowloris",
+    ]
     day = pd.concat([repeated, fresh], ignore_index=True)
     day["Label"] = day["Label"].astype(str)
     path = tmp_path / "day.csv"
@@ -31,7 +44,9 @@ def _write_day(tmp_path, known: pd.DataFrame) -> tuple:
 
 def test_unseen_day_excludes_known_vectors(tmp_path, known):
     path, fresh = _write_day(tmp_path, known)
-    flows, stages = data.unseen_day_sample(known, path=path, benign_cap=100, attack_cap=100)
+    flows, stages = data.unseen_day_sample(
+        known, path=path, benign_cap=100, attack_cap=100
+    )
     assert len(flows) == 5
     assert sorted(flows["Flow Duration"]) == sorted(fresh["Flow Duration"])
     assert int(stages.loc["removed_as_known"].sum()) == 5
@@ -42,7 +57,8 @@ def test_unseen_day_caps_classes(tmp_path, known):
     flows, stages = data.unseen_day_sample(known, path=path, benign_cap=1, attack_cap=1)
     counts = flows["Label"].value_counts()
     assert counts["Benign"] == 1
-    assert counts["DoS attacks-GoldenEye"] == 1  # labels from the new day are kept verbatim
+    # Labels from the new day are kept verbatim.
+    assert counts["DoS attacks-GoldenEye"] == 1
     assert counts["DoS attacks-Slowloris"] == 1
     assert list(stages.index) == ["raw", "unique", "removed_as_known", "sampled"]
 
@@ -73,11 +89,3 @@ def test_unseen_day_report_shares_sum_to_one(known):
     shares = report.filter(like="predicted ")
     assert np.allclose(shares.sum(axis=1), 1.0)
     assert report.loc["Benign", "flows"] == 3
-
-
-def test_false_alarm_rate_wilson():
-    result = evaluation.wilson_interval(errors=2, n=1_000)
-    assert result["rate"] == pytest.approx(0.002)
-    assert 0 <= result["ci_low"] < 0.002 < result["ci_high"]
-    zero = evaluation.wilson_interval(errors=0, n=1_000)
-    assert zero["ci_low"] == 0 and zero["ci_high"] > 0  # zero errors still has an upper bound

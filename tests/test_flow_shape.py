@@ -1,7 +1,9 @@
-"""Tests for the flow "shape" (every packet count, size, header, flag and window, but no timing column).
+"""Tests for the flow "shape" signature.
 
-Two flows with the same shape exchanged the same packets and differ only in when the packets arrived. I use the
-shape to describe the FTP class (H4) and to group near-identical flows for grouped cross-validation (H2).
+The shape is every packet count, size, header, flag and window column, but no timing
+column. Two flows with the same shape exchanged the same packets and differ only in
+when the packets arrived. The shape describes the FTP class (H4) and groups
+near-identical flows for grouped cross-validation (H2).
 """
 
 from __future__ import annotations
@@ -12,7 +14,8 @@ import pytest
 from nids import config, data, eda
 
 needs_sample = pytest.mark.skipif(
-    not config.SAMPLE_PARQUET.exists(), reason="run notebooks/01_data_preparation.ipynb first"
+    not config.SAMPLE_PARQUET.exists(),
+    reason="run notebooks/01_data_preparation.ipynb first",
 )
 
 
@@ -43,7 +46,9 @@ def test_a_different_packet_count_gives_a_different_signature():
 
 
 def test_class_shape_profile_counts_flows_shapes_and_the_largest_shape():
-    y = pd.Series(["FTP-BruteForce", "FTP-BruteForce", "SSH-Bruteforce", "SSH-Bruteforce"])
+    y = pd.Series(
+        ["FTP-BruteForce", "FTP-BruteForce", "SSH-Bruteforce", "SSH-Bruteforce"]
+    )
     profile = eda.class_shape_profile(_flows(), y)
     assert profile.loc["FTP-BruteForce"].to_dict() == {
         "flows": 2,
@@ -55,11 +60,14 @@ def test_class_shape_profile_counts_flows_shapes_and_the_largest_shape():
 
 
 def test_packet_pattern_reports_min_and_max_of_the_packet_columns_and_the_duration():
-    y = pd.Series(["FTP-BruteForce", "FTP-BruteForce", "SSH-Bruteforce", "SSH-Bruteforce"])
+    y = pd.Series(
+        ["FTP-BruteForce", "FTP-BruteForce", "SSH-Bruteforce", "SSH-Bruteforce"]
+    )
     pattern = eda.packet_pattern(_flows(), y, "FTP-BruteForce")
     assert pattern.loc["Tot Fwd Pkts"].to_dict() == {"min": 1.0, "max": 1.0}
     assert pattern.loc["Flow Duration"].to_dict() == {"min": 5.0, "max": 63.0}
-    assert "Bwd Header Len" not in pattern.index  # columns missing from the frame are skipped
+    # Columns missing from the frame are skipped.
+    assert "Bwd Header Len" not in pattern.index
 
 
 @needs_sample
@@ -67,7 +75,16 @@ def test_on_the_training_set_every_ftp_flow_has_one_shape_and_ssh_has_few():
     split = data.load_split(data.load_sample())
     profile = eda.class_shape_profile(split.X_train, split.y_train)
     assert profile.loc["FTP-BruteForce", "shapes"] == 1
-    assert profile.loc["SSH-Bruteforce", "shapes"] < profile.loc["SSH-Bruteforce", "flows"] / 20
+    assert (
+        profile.loc["SSH-Bruteforce", "shapes"]
+        < profile.loc["SSH-Bruteforce", "flows"] / 20
+    )
     pattern = eda.packet_pattern(split.X_train, split.y_train, "FTP-BruteForce")
-    assert (pattern.drop(index="Flow Duration")["min"] == pattern.drop(index="Flow Duration")["max"]).all()
-    assert pattern.loc["TotLen Fwd Pkts", "max"] == 0 and pattern.loc["TotLen Bwd Pkts", "max"] == 0
+    assert (
+        pattern.drop(index="Flow Duration")["min"]
+        == pattern.drop(index="Flow Duration")["max"]
+    ).all()
+    assert (
+        pattern.loc["TotLen Fwd Pkts", "max"] == 0
+        and pattern.loc["TotLen Bwd Pkts", "max"] == 0
+    )

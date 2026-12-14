@@ -21,13 +21,31 @@ def test_raw_dir_can_be_redirected_with_an_environment_variable(monkeypatch, tmp
 def test_raw_dir_defaults_to_the_folder_next_to_the_project(monkeypatch):
     monkeypatch.delenv("NIDS_RAW_DIR", raising=False)
     reloaded = importlib.reload(config)
-    assert reloaded.RAW_DIR == reloaded.PROJECT_ROOT / "IDS 2018 Intrusion CSVs (CSE-CIC-IDS2018)"
+    assert (
+        reloaded.RAW_DIR
+        == reloaded.PROJECT_ROOT / "IDS 2018 Intrusion CSVs (CSE-CIC-IDS2018)"
+    )
 
 
 def test_timing_pattern_matches_time_and_rate_columns_only():
     import re
 
-    timing = ["Flow Duration", "Flow IAT Mean", "Fwd IAT Tot", "Active Max", "Idle Min", "Flow Byts/s", "Bwd Pkts/s"]
-    shape = ["Tot Fwd Pkts", "TotLen Fwd Pkts", "Init Fwd Win Byts", "Fwd Header Len", "Down/Up Ratio", "Protocol"]
+    timing = [
+        "Flow Duration",
+        "Flow IAT Mean",
+        "Fwd IAT Tot",
+        "Active Max",
+        "Idle Min",
+        "Flow Byts/s",
+        "Bwd Pkts/s",
+    ]
+    shape = [
+        "Tot Fwd Pkts",
+        "TotLen Fwd Pkts",
+        "Init Fwd Win Byts",
+        "Fwd Header Len",
+        "Down/Up Ratio",
+        "Protocol",
+    ]
     assert all(re.search(config.TIMING_COL_PATTERN, c) for c in timing)
     assert not any(re.search(config.TIMING_COL_PATTERN, c) for c in shape)
