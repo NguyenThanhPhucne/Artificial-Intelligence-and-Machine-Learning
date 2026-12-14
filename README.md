@@ -39,7 +39,30 @@ Reference (BCU Harvard):
 > intrusion traffic characterization’, *Proceedings of the 4th International Conference on Information Systems Security
 > and Privacy (ICISSP 2018)*. SciTePress, pp. 108–116. Available at: https://doi.org/10.5220/0006639801080116.
 
-## Setup (Apple Silicon, Python 3.12 arm64)
+## Run on Google Colab
+
+The notebooks are written for Google Colab: the first code cell of each notebook mounts Google Drive, opens the
+project folder and installs the pinned libraries.
+
+1. Upload the project folder to Google Drive so that it sits at `MyDrive/CMP6202_NIDS/Project/`. It needs `src/`,
+   `notebooks/`, `data/`, `reports/`, `pyproject.toml` and `requirements-colab.txt`. Step 6 (d) of notebook 04 reads
+   the stored 15 February sample in `data/processed/`, so the second raw file is not needed. Notebook 01 and Step 6 (a) of
+   notebook 04 also need the raw CSV at `Project/IDS 2018 Intrusion CSVs (CSE-CIC-IDS2018)/02-14-2018.csv` (358 MB);
+   notebooks 02–04 otherwise read only the processed sample in `data/processed/`. Uploading the `models/` folder (cached
+   searches, including the seven re-tuned without the host fingerprint, ~70 MB) avoids several hours of retraining on
+   Colab's two CPU cores.
+2. Open a notebook from Drive with Google Colab. If the folder is elsewhere, change the path in the first cell.
+3. Run the first cell. It mounts Drive (approve access), opens the project folder, installs the versions in
+   `requirements-colab.txt` and adds `src/` to the import path. If Colab asks to restart the session after the install,
+   restart it and run the first cell again, then run the remaining cells in order.
+
+Results were produced on the local environment described above; library versions are pinned so that Colab reproduces
+the same tables, but timings will differ.
+
+## Local checks (Apple Silicon, Python 3.12 arm64)
+
+The package and the tests also run on a local machine. Open the notebooks with Jupyter and skip their first cell, which
+is the Colab setup.
 
 ```bash
 uv sync                      # creates .venv from uv.lock
@@ -51,17 +74,11 @@ uv run jupyter notebook      # open the notebooks below and run them in order
 |---|---|---|
 | `01_data_preparation.ipynb` | 1, 1.1, 1.2, 3.3 – cleaning, de-duplication, 75,000-flow sample | ~15 s |
 | `02_exploratory_analysis.ipynb` | 2.1–2.4 – stratified split, leakage check, summary statistics, distributions, correlation, EDA on the training set | ~25 s |
-| `03_modelling.ipynb` | 3.1, 3.2, 3.4, 4.1, 4.2 – eight algorithms, KFold vs StratifiedKFold, scaling, baselines, randomised and grid search | ~35 min first run, ~1.5 min cached |
+| `03_modelling.ipynb` | 3.1, 3.2, 3.4, 4.1, 4.2 – seven algorithms, KFold vs StratifiedKFold, scaling, baselines, randomised and grid search | ~35 min first run, ~1.5 min cached |
 | `04_evaluation.ipynb` | 5 (template steps 1–7), 6.1, 6.2 – test set, L1 vs L2, ablations, learning curves, model choice | ~25 min first run, ~2 min cached |
 
-To reproduce everything from a clean kernel, including refitting every model instead of loading the cached searches
-from `models/`:
-
-```bash
-for nb in 01_data_preparation 02_exploratory_analysis 03_modelling 04_evaluation; do
-  NIDS_FORCE_RETRAIN=1 uv run jupyter nbconvert --to notebook --execute --inplace notebooks/$nb.ipynb
-done
-```
+Searches are loaded from `models/` when present. To refit every model instead, set the environment variable
+`NIDS_FORCE_RETRAIN=1` before running the notebooks (on Colab: `%env NIDS_FORCE_RETRAIN=1` in a new first cell).
 
 All randomness is seeded (seed 42); a full refit reproduces every reported table exactly (only timings vary).
 
@@ -79,30 +96,9 @@ and counted), then the fitted pipeline. Notebook 04 saves the model to `models/f
 in a fresh clone the command rebuilds it from the search in about 20 seconds. The model only knows Benign, FTP-BruteForce and
 SSH-Bruteforce, so every other attack is given one of these three labels.
 
-## Run on Google Colab
-
-The notebooks also run on Google Colab; the first code cell of each notebook does the setup and does nothing locally.
-
-1. Upload the project folder to Google Drive so that it sits at `MyDrive/CMP6202_NIDS/Project/` or
-   `MyDrive/Project/`; the first cell of each notebook finds either. It needs `src/`,
-   `notebooks/`, `data/`, `reports/`, `pyproject.toml` and `requirements-colab.txt`. Step 6 (d) of notebook 04 reads
-   the stored 15 February sample in `data/processed/`, so the second raw file is not needed. Notebook 01 and Step 6 (a) of
-   notebook 04 also need the raw CSV at `Project/IDS 2018 Intrusion CSVs (CSE-CIC-IDS2018)/02-14-2018.csv` (358 MB);
-   notebooks 02–04 otherwise read only the processed sample in `data/processed/`. Uploading the `models/` folder (cached
-   searches, including the eight re-tuned without the host fingerprint, ~80 MB) avoids several hours of retraining on
-   Colab's two CPU cores.
-2. Open a notebook from Drive with Google Colab. If the folder is elsewhere, add its path to `candidates` in the
-   first cell.
-3. Run the first cell. It mounts Drive (approve access), installs the versions in `requirements-colab.txt` and adds
-   `src/` to the import path. If it reports that numpy or pandas was upgraded, choose *Runtime > Restart session* and
-   run it again, then run the remaining cells in order.
-
-Results were produced on the local environment described above; library versions are pinned so that Colab reproduces
-the same tables, but timings will differ.
-
 ## Main results
 
-Eight algorithms from the module (lab and lecture topics) share one pipeline, the same five stratified folds and the
+Seven classification algorithms share one pipeline, the same five stratified folds and the
 same metrics. Hyper-parameters below are the ones selected by cross-validated macro F1; the test set has
 15,000 flows, 9 of them FTP-BruteForce. Test errors range from 0 to 3 per
 model, and every model finds all FTP test flows.
@@ -110,25 +106,24 @@ model, and every model finds all FTP test flows.
 | Model | CV macro F1 | Test errors | Test FTP recall | Inference (ms / 1,000 flows) | CV macro F1 re-tuned without host fingerprint |
 |---|---|---|---|---|---|
 | Decision Tree (deployment criterion; served without the TCP columns) | 0.99534 ± 0.00890 | 1 | 9 / 9 | 0.34 | 0.99025 |
-| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 2.31 | 0.99025 |
-| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 0.83 | 0.99503 |
-| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 29.63 | 0.97928 |
-| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 1.01 | 0.97571 |
-| Support Vector Machine | 0.99547 ± 0.00891 | 2 | 9 / 9 | 1.84 | 0.98761 |
-| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 9.56 | 0.99036 |
-| Multi-layer Perceptron | 0.99534 ± 0.00884 | 3 | 9 / 9 | 0.60 | 0.98029 |
+| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 2.22 | 0.99025 |
+| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 0.84 | 0.99503 |
+| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 30.62 | 0.97928 |
+| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 1.03 | 0.97571 |
+| Support Vector Machine | 0.99549 ± 0.00892 | 3 | 9 / 9 | 4.37 | 0.98362 |
+| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 7.48 | 0.99036 |
 
-Exact figures, with bootstrap confidence intervals, are in `reports/tables/5_7_final_comparison.csv`; timings vary
+Exact figures are in `reports/tables/5_7_final_comparison.csv`; timings vary
 between runs. The rule fixed before the test set was opened (highest CV macro F1, ties within one standard deviation
 broken by speed) selects k-Nearest Neighbours. The Decision Tree meets the deployment criterion: it is 0.00464 macro F1 below the leader,
-about 87 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
+about 90 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
 SMOTE helped beyond one standard deviation for no model, class weights and Tomek links brought no
 consistent benefit, and L1 regularisation keeps 19 of 69 features for Logistic Regression at
 macro F1 0.9830 (L2: 0.9671).
 
-Correlation-based feature selection (Week 5 lab) keeps 16 of 66 numeric features at
-|rho| ≥ 0.7, but 8 of 8 models then lose more than one standard deviation of macro F1; at 0.95
-(39 features kept) all 8 hold. On a day the models never saw (15 February 2018,
+Correlation-based feature selection keeps 16 of 66 numeric features at
+|rho| ≥ 0.7, but 7 of 7 models then lose more than one standard deviation of macro F1; at 0.95
+(39 features kept) all 7 hold. On a day the models never saw (15 February 2018,
 `reports/tables/5_6_unseen_day.csv`) they raise 0–3 false alarms on
 20,000 benign flows, but they were never trained on DoS: the Decision Tree flags only
 46% of DoS-GoldenEye and 1% of DoS-Slowloris flows, and
@@ -137,7 +132,7 @@ without those TCP columns, it flags 0% of GoldenEye and 0% of Slowloris
 (`reports/tables/5_6_unseen_day_tree_without_fingerprint.csv`): its unseen-day alarms come from recognising the
 attacking machines.
 
-Six further checks show what these scores do and do not measure:
+Five further checks show what these scores do and do not measure:
 
 - **Near-duplicate flows** (notebook 04, Step 6 e). In the scaled feature space of k-Nearest Neighbours
   (69 features), 99.6% of SSH test flows lie within 0.001 of a training flow; the median
@@ -149,24 +144,19 @@ Six further checks show what these scores do and do not measure:
   <https://intrusion-detection.distrinet-research.be/CNS2022/CSECICIDS2018.html>) reports that port 21 was closed, so
   these are refused connections and no password was tried; the models recognise one packet pattern, not FTP password
   guessing.
-- **Folds grouped by packet shape** (notebook 04, Step 6 f, `StratifiedGroupKFold`). Across the five random
-  folds a flow shape sits on both sides of a split 10,051 times; across grouped folds,
-  0 times. SSH recall stays
-  0.9976–0.9995 and false alarms at most 0.033% (Support Vector Machine);
-  92% of missed SSH flows carry no payload. The FTP shape is never recognised when its fold holds it out.
-- **Re-tuned without the host fingerprint** (notebook 04, Step 5 v). All eight searches were rerun without the
-  attacking hosts' TCP columns; k-Nearest Neighbours and Multi-layer Perceptron still lose 0.01 macro F1 or more, and the same pre-registered rule
+- **Re-tuned without the host fingerprint** (notebook 04, Step 5 v). All seven searches were rerun without the
+  attacking hosts' TCP columns; k-Nearest Neighbours and Support Vector Machine still lose 0.01 macro F1 or more, and the same pre-registered rule
   again selects the Decision Tree (CV 0.99025 ± 0.01901). Scored once on the test set it reaches macro F1
   0.9823 with 3 errors and FTP recall 1.00; on 15 February it
   raises 0 false alarms and flags 0% of GoldenEye and
   0% of Slowloris flows. This re-tuned tree is the model `nids.predict` serves.
-- **Time-ordered split** (notebook 04, Step 6 g, `reports/tables/5_6_time_ordered_split.csv`). Holding out the latest
-  20% of each class by time of day (the CIC clock has no AM/PM, so hours 1–5 are afternoon), the eight models miss at
+- **Time-ordered split** (notebook 04, Step 6 f, `reports/tables/5_6_time_ordered_split.csv`). Holding out the latest
+  20% of each class by time of day (the CIC clock has no AM/PM, so hours 1–5 are afternoon), the seven models miss at
   most 4 attacks but raise 0–88 false alarms on 12,714 benign
   flows; 99.5% of them fall while SSH was running, so some may be attack flows labelled benign. The
   Decision Tree re-tuned without the TCP columns raises 2.
-- **Other fold seeds** (notebook 04, Step 6 h). Re-scoring the same settings on stratified folds shuffled with 5
-  seeds (the original 42 and four more), the rule selects k-Nearest Neighbours 4 of 5 times, otherwise the Multi-layer Perceptron; the
+- **Other fold seeds** (notebook 04, Step 6 g). Re-scoring the same settings on stratified folds shuffled with 5
+  seeds (the original 42 and four more), the rule selects k-Nearest Neighbours 5 of 5 times; the
   Decision Tree stays within 0.01 macro F1 of the leader 5 of 5 times (CV 0.9914–0.9953),
   and the rule without the TCP columns selects the Decision Tree 4 of 5 times, otherwise the Gaussian Naive Bayes.
 
@@ -179,4 +169,4 @@ Six further checks show what these scores do and do not measure:
 | `data/processed/` | Cleaned, de-duplicated 75,000-row sample (Parquet) and `manifest.json` (counts, seed, SHA-256) |
 | `reports/` | Figures (PNG, 300 dpi), tables (CSV) and `numbers.json`, the values the report quotes |
 | `requirements-colab.txt` | Pinned library versions for Google Colab |
-| `tests/` | Checks for data integrity, train/test leakage, models, course techniques, the unseen day, the predictor, the results table and the executed notebooks (`uv run pytest -q`) |
+| `tests/` | Checks for data integrity, train/test leakage, models, EDA techniques, the unseen day, the predictor, the results table and the executed notebooks (`uv run pytest -q`) |

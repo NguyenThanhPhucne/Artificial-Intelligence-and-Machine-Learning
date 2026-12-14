@@ -11,10 +11,6 @@ Logistic Regression,Benign,FTP-BruteForce,5
 Logistic Regression,Benign,SSH-Bruteforce,1
 Logistic Regression,SSH-Bruteforce,Benign,3
 Support Vector Machine,Benign,FTP-BruteForce,1
-Support Vector Machine,Benign,SSH-Bruteforce,1
 Support Vector Machine,SSH-Bruteforce,Benign,3
 Gradient Boosting,Benign,FTP-BruteForce,1
 Gradient Boosting,SSH-Bruteforce,Benign,2
-Multi-layer Perceptron,Benign,FTP-BruteForce,3
-Multi-layer Perceptron,Benign,SSH-Bruteforce,1
-Multi-layer Perceptron,SSH-Bruteforce,Benign,3

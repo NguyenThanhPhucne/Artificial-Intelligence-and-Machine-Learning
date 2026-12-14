@@ -30,9 +30,9 @@ Logistic Regression,Tuned,f1_macro,0.97928,0.01325
 Logistic Regression,Baseline,recall_ftp,1.0,0.0
 Logistic Regression,Tuned,recall_ftp,1.0,0.0
 Support Vector Machine,Baseline,f1_weighted,0.9996,0.00024
-Support Vector Machine,Tuned,f1_weighted,0.99992,7e-05
+Support Vector Machine,Tuned,f1_weighted,0.99993,8e-05
 Support Vector Machine,Baseline,f1_macro,0.99047,0.01134
-Support Vector Machine,Tuned,f1_macro,0.99547,0.00891
+Support Vector Machine,Tuned,f1_macro,0.99549,0.00892
 Support Vector Machine,Baseline,recall_ftp,0.97143,0.05714
 Support Vector Machine,Tuned,recall_ftp,1.0,0.0
 Gradient Boosting,Baseline,f1_weighted,0.99938,0.00067
@@ -41,9 +41,3 @@ Gradient Boosting,Baseline,f1_macro,0.88332,0.1316
 Gradient Boosting,Tuned,f1_macro,0.99551,0.00893
 Gradient Boosting,Baseline,recall_ftp,0.62143,0.41625
 Gradient Boosting,Tuned,recall_ftp,1.0,0.0
-Multi-layer Perceptron,Baseline,f1_weighted,0.99993,6e-05
-Multi-layer Perceptron,Tuned,f1_weighted,0.99989,8e-05
-Multi-layer Perceptron,Baseline,f1_macro,0.99991,8e-05
-Multi-layer Perceptron,Tuned,f1_macro,0.98765,0.01655
-Multi-layer Perceptron,Baseline,recall_ftp,1.0,0.0
-Multi-layer Perceptron,Tuned,recall_ftp,1.0,0.0
