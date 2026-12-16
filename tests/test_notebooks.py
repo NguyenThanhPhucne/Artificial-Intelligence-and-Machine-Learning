@@ -185,13 +185,11 @@ def test_section_3_3_does_not_reuse_section_5_step_names():
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
-def test_last_cell_shows_the_recorded_numbers(path):
-    # A report number is checked against the notebook, so the final record cell must
-    # display what it saved.
-    last = [
-        c for c in nbformat.read(path, as_version=4).cells if c.cell_type == "code"
-    ][-1]
-    assert "report_numbers.record" in last.source and last.get("outputs")
+def test_notebooks_leave_the_report_numbers_to_the_script(path):
+    # The notebooks end with their analysis; `python -m nids.report_numbers` reads
+    # the saved tables and writes numbers.json.
+    source = "\n".join(c.source for c in nbformat.read(path, as_version=4).cells)
+    assert not re.search(r"numbers\.json|report_numbers\.(record|build|write)", source)
 
 
 def test_strengths_table_claims_match_the_measured_training_times():

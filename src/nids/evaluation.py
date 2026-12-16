@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 import warnings
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 import numpy as np
 import pandas as pd
@@ -522,6 +522,14 @@ def learning_curve_table(
 
 
 # --- Model selection, neighbour distances and unseen day ------------------------------
+
+
+def english_list(names: Iterable[str]) -> str:
+    """Join names as "A", "A and B" or "A, B and C"; an empty string for none."""
+    names = list(names)
+    if len(names) <= 1:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def apply_selection_rule(
