@@ -1,5 +1,5 @@
 {
-  "created_utc": "2026-12-14T08:35:43+00:00",
+  "created_utc": "2026-12-16T01:13:34+00:00",
   "raw_file": "02-14-2018.csv",
   "raw_original_aws_name": "Wednesday-14-02-2018_TrafficForML_CICFlowMeter.csv",
   "raw_sha256": "acff8bc61376ee031d80878ee6099e0b1a87a1bd711d8068298421418c9f8147",
@@ -76,7 +76,7 @@
     "python": "3.12.4",
     "machine": "arm64",
     "pandas": "3.1.0",
-    "numpy": "2.5.4",
+    "numpy": "2.4.6",
     "scikit-learn": "1.9.1",
     "imbalanced-learn": "0.14.2"
   }

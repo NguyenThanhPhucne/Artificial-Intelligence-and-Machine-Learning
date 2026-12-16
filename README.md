@@ -54,10 +54,12 @@ project folder and installs the pinned libraries.
 2. Open a notebook from Drive with Google Colab. If the folder is elsewhere, change the path in the first cell.
 3. Run the first cell. It mounts Drive (approve access), opens the project folder, installs the versions in
    `requirements-colab.txt` and adds `src/` to the import path. If Colab asks to restart the session after the install,
-   restart it and run the first cell again, then run the remaining cells in order.
+   restart it and run the first cell again, then run the remaining cells in order. pip may report that `google-colab`
+   requires pandas 2.2.3: the notebooks need pandas 3.1.0, because the cached results in `models/` were saved with it,
+   and they do not use the parts of `google-colab` that depend on pandas, so the message can be ignored.
 
-Results were produced on the local environment described above; library versions are pinned so that Colab reproduces
-the same tables, but timings will differ.
+Results were produced on the local machine described under *Local checks* below; library versions are pinned so that
+Colab reproduces the same tables, but timings will differ.
 
 ## Local checks (Apple Silicon, Python 3.12 arm64)
 
@@ -72,10 +74,13 @@ uv run jupyter notebook      # open the notebooks below and run them in order
 
 | Notebook | Report sections | Runtime (M1 Max) |
 |---|---|---|
-| `01_data_preparation.ipynb` | 1, 1.1, 1.2, 3.3 – cleaning, de-duplication, 75,000-flow sample | ~15 s |
-| `02_exploratory_analysis.ipynb` | 2.1–2.4 – stratified split, leakage check, summary statistics, distributions, correlation, EDA on the training set | ~25 s |
-| `03_modelling.ipynb` | 3.1, 3.2, 3.4, 4.1, 4.2 – seven algorithms, KFold vs StratifiedKFold, scaling, baselines, randomised and grid search | ~35 min first run, ~1.5 min cached |
-| `04_evaluation.ipynb` | 5 (template steps 1–7), 6.1, 6.2 – test set, L1 vs L2, ablations, learning curves, model choice | ~25 min first run, ~2 min cached |
+| `01_data_preparation.ipynb` | 1.1, 3.3 – dataset identification, cleaning, de-duplication, 75,000-flow sample | ~15 s |
+| `02_exploratory_analysis.ipynb` | 2.2–2.4 – stratified split, leakage check, summary statistics, distributions, correlation, EDA on the training set | ~25 s |
+| `03_modelling.ipynb` | 3.2, 4.1, 4.2 – seven algorithms, KFold vs StratifiedKFold, scaling, baselines, randomised and grid search | ~35 min first run, ~1.5 min cached |
+| `04_evaluation.ipynb` | 5 (template steps 1–7) – test set, L1 vs L2, ablations, learning curves, model choice | ~25 min first run, ~2 min cached |
+
+Sections of the report that hold no code (for example the introduction, the research questions and the conclusions)
+have no heading in the notebooks.
 
 Searches are loaded from `models/` when present. To refit every model instead, set the environment variable
 `NIDS_FORCE_RETRAIN=1` before running the notebooks (on Colab: `%env NIDS_FORCE_RETRAIN=1` in a new first cell).
@@ -105,18 +110,18 @@ model, and every model finds all FTP test flows.
 
 | Model | CV macro F1 | Test errors | Test FTP recall | Inference (ms / 1,000 flows) | CV macro F1 re-tuned without host fingerprint |
 |---|---|---|---|---|---|
-| Decision Tree (deployment criterion; served without the TCP columns) | 0.99534 ± 0.00890 | 1 | 9 / 9 | 0.34 | 0.99025 |
-| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 2.22 | 0.99025 |
-| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 0.84 | 0.99503 |
-| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 30.62 | 0.97928 |
-| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 1.03 | 0.97571 |
-| Support Vector Machine | 0.99549 ± 0.00892 | 3 | 9 / 9 | 4.37 | 0.98362 |
-| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 7.48 | 0.99036 |
+| Decision Tree (deployment criterion; served without the TCP columns) | 0.99534 ± 0.00890 | 1 | 9 / 9 | 0.37 | 0.99025 |
+| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 2.39 | 0.99025 |
+| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 0.78 | 0.99503 |
+| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 30.40 | 0.97928 |
+| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 1.04 | 0.97571 |
+| Support Vector Machine | 0.99549 ± 0.00892 | 3 | 9 / 9 | 4.48 | 0.98362 |
+| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 6.84 | 0.99036 |
 
 Exact figures are in `reports/tables/5_7_final_comparison.csv`; timings vary
 between runs. The rule fixed before the test set was opened (highest CV macro F1, ties within one standard deviation
 broken by speed) selects k-Nearest Neighbours. The Decision Tree meets the deployment criterion: it is 0.00464 macro F1 below the leader,
-about 90 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
+about 82 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
 SMOTE helped beyond one standard deviation for no model, class weights and Tomek links brought no
 consistent benefit, and L1 regularisation keeps 19 of 69 features for Logistic Regression at
 macro F1 0.9830 (L2: 0.9671).

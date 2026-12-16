@@ -1,8 +1,8 @@
 model,cv_f1_macro,cv_f1_macro_std,change vs main,inference_ms_per_1000,selected
-Decision Tree,0.990254,0.019008,-0.005083,0.382539,True
-Random Forest,0.990254,0.019223,-0.005234,5.517284,False
-Gaussian Naive Bayes,0.995034,0.009071,-0.004491,0.963458,False
-k-Nearest Neighbours,0.979276,0.01322,-0.020702,31.638941,False
-Logistic Regression,0.975712,0.019343,-0.007969,1.133151,False
-Support Vector Machine,0.983616,0.01542,-0.011871,6.737555,False
-Gradient Boosting,0.990362,0.019115,-0.005147,6.618638,False
+Decision Tree,0.990254,0.019008,-0.005083,0.432769,True
+Random Forest,0.990254,0.019223,-0.005234,5.238871,False
+Gaussian Naive Bayes,0.995034,0.009071,-0.004491,1.01002,False
+k-Nearest Neighbours,0.979276,0.01322,-0.020702,30.917881,False
+Logistic Regression,0.975712,0.019343,-0.007969,1.151409,False
+Support Vector Machine,0.983616,0.01542,-0.011871,6.968491,False
+Gradient Boosting,0.990362,0.019115,-0.005147,6.139335,False
