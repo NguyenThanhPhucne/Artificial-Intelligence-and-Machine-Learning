@@ -1,0 +1,10 @@
+,min,max
+Tot Fwd Pkts,1.0,1.0
+Tot Bwd Pkts,1.0,1.0
+TotLen Fwd Pkts,0.0,0.0
+TotLen Bwd Pkts,0.0,0.0
+Fwd Header Len,40.0,40.0
+Bwd Header Len,20.0,20.0
+Init Fwd Win Byts,26883.0,26883.0
+Init Bwd Win Byts,0.0,0.0
+Flow Duration,5.0,63.0

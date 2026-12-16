@@ -1,0 +1,2 @@
+model,accuracy,f1_weighted,f1_macro,precision_macro,recall_macro,recall_ftp,test_errors
+Decision Tree,0.9998,0.9998017504534469,0.9822703594006071,0.9664939930786804,0.9998011127183043,1.0,3

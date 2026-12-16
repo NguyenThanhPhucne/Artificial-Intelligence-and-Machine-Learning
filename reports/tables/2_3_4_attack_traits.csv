@@ -1,0 +1,7 @@
+trait,class,percent
+"Init Fwd Win Byts == 26,883",Benign,0.06488782271860315
+"Init Fwd Win Byts == 26,883",FTP-BruteForce,100.0
+"Init Fwd Win Byts == 26,883",SSH-Bruteforce,99.78036459477268
+SSH at the modal Fwd Pkt Len Max,SSH-Bruteforce,99.78
+SSH at the modal Bwd Pkt Len Max,SSH-Bruteforce,99.78
+FTP flows with no payload,FTP-BruteForce,100.0

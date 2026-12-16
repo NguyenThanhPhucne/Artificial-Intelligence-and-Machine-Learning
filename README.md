@@ -70,6 +70,7 @@ is the Colab setup.
 uv sync                      # creates .venv from uv.lock
 uv run pytest                # data, leakage, model and notebook checks
 uv run jupyter notebook      # open the notebooks below and run them in order
+uv run python -m nids.report_numbers   # after the four notebooks: the numbers the report quotes
 ```
 
 | Notebook | Report sections | Runtime (M1 Max) |
@@ -86,6 +87,10 @@ Searches are loaded from `models/` when present. To refit every model instead, s
 `NIDS_FORCE_RETRAIN=1` before running the notebooks (on Colab: `%env NIDS_FORCE_RETRAIN=1` in a new first cell).
 
 All randomness is seeded (seed 42); a full refit reproduces every reported table exactly (only timings vary).
+
+The notebooks save their results as tables in `reports/tables/`. `python -m nids.report_numbers` reads those tables and
+writes `reports/numbers.json`, each number formatted as the report quotes it, so every number in the report can be
+traced to a table.
 
 ## Predict new flows
 
@@ -110,18 +115,18 @@ model, and every model finds all FTP test flows.
 
 | Model | CV macro F1 | Test errors | Test FTP recall | Inference (ms / 1,000 flows) | CV macro F1 re-tuned without host fingerprint |
 |---|---|---|---|---|---|
-| Decision Tree (deployment criterion; served without the TCP columns) | 0.99534 ± 0.00890 | 1 | 9 / 9 | 0.37 | 0.99025 |
-| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 2.39 | 0.99025 |
-| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 0.78 | 0.99503 |
-| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 30.40 | 0.97928 |
-| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 1.04 | 0.97571 |
-| Support Vector Machine | 0.99549 ± 0.00892 | 3 | 9 / 9 | 4.48 | 0.98362 |
-| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 6.84 | 0.99036 |
+| Decision Tree (deployment criterion; served without the TCP columns) | 0.99534 ± 0.00890 | 1 | 9 / 9 | 0.38 | 0.99025 |
+| Random Forest | 0.99549 ± 0.00892 | 1 | 9 / 9 | 2.31 | 0.99025 |
+| Gaussian Naive Bayes | 0.99952 ± 0.00029 | 3 | 9 / 9 | 0.89 | 0.99503 |
+| **k-Nearest Neighbours (selected by the pre-registered rule)** | 0.99998 ± 0.00004 | 1 | 9 / 9 | 29.47 | 0.97928 |
+| Logistic Regression | 0.98368 ± 0.01551 | 2 | 9 / 9 | 1.05 | 0.97571 |
+| Support Vector Machine | 0.99549 ± 0.00892 | 3 | 9 / 9 | 4.37 | 0.98362 |
+| Gradient Boosting | 0.99551 ± 0.00893 | 0 | 9 / 9 | 7.44 | 0.99036 |
 
 Exact figures are in `reports/tables/5_7_final_comparison.csv`; timings vary
 between runs. The rule fixed before the test set was opened (highest CV macro F1, ties within one standard deviation
 broken by speed) selects k-Nearest Neighbours. The Decision Tree meets the deployment criterion: it is 0.00464 macro F1 below the leader,
-about 82 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
+about 78 times faster at inference, readable as rules, and it loses only 0.0051 macro F1 when the TCP values fixed by the attacking machines are withheld. In the ablations no model gains more than one standard deviation from the destination port, which stays excluded as a label proxy;
 SMOTE helped beyond one standard deviation for no model, class weights and Tomek links brought no
 consistent benefit, and L1 regularisation keeps 19 of 69 features for Logistic Regression at
 macro F1 0.9830 (L2: 0.9671).
@@ -169,9 +174,9 @@ Five further checks show what these scores do and do not measure:
 
 | Path | Content |
 |---|---|
-| `src/nids/` | Reusable code: configuration, data preparation, features, models, evaluation, plotting |
+| `src/nids/` | Reusable code: configuration, data preparation, features, models, evaluation, plotting, prediction, the numbers the report quotes |
 | `notebooks/` | Four annotated notebooks (01 data preparation, 02 EDA, 03 modelling, 04 evaluation); headings follow the report template, so each report section's evidence is easy to find |
 | `data/processed/` | Cleaned, de-duplicated 75,000-row sample (Parquet) and `manifest.json` (counts, seed, SHA-256) |
-| `reports/` | Figures (PNG, 300 dpi), tables (CSV) and `numbers.json`, the values the report quotes |
+| `reports/` | Figures (PNG, 300 dpi), tables (CSV) and `numbers.json`, the values the report quotes (written by `python -m nids.report_numbers` from the tables) |
 | `requirements-colab.txt` | Pinned library versions for Google Colab |
 | `tests/` | Checks for data integrity, train/test leakage, models, EDA techniques, the unseen day, the predictor, the results table and the executed notebooks (`uv run pytest -q`) |
