@@ -1,4 +1,4 @@
-# Raw CSE-CIC-IDS2018 CSVs (~6.9 GB): never committed; README links to the source.
+# Raw CSE-CIC-IDS2018 CSVs (~6.9 GB) are not committed; the README links to the source.
 IDS 2018 Intrusion CSVs (CSE-CIC-IDS2018)/
 *.csv
 !reports/tables/*.csv
@@ -9,21 +9,9 @@ IDS 2018 Intrusion CSVs (CSE-CIC-IDS2018)/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
 .ipynb_checkpoints/
+.DS_Store
 
 # Fitted models are rebuilt by the notebooks
 models/
-
-# Personal study notes in Vietnamese (not part of the submission)
-notes_vi/
-
-# Scaffolding scripts that generate the notebooks (the .ipynb files are the deliverable)
-dev/
-
-.DS_Store
-
-# Word report sources and output (kept off the public repository before submission)
-report/
-
-# Superseded work moved aside (not deleted); never published
-ERASER/

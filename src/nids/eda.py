@@ -18,15 +18,7 @@ from .features import model_columns, shape_columns, symlog
 def numeric_model_features(X: pd.DataFrame) -> pd.DataFrame:
     """Return the non-constant numeric columns the main model can see.
 
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Training features.
-
-    Returns
-    -------
-    pd.DataFrame
-        Numeric columns (no Timestamp, Dst Port or Protocol) with more than one value.
+    Timestamp, Dst Port and Protocol are excluded.
     """
     _, numeric = model_columns(X)
     numeric_frame = X[numeric]
@@ -34,18 +26,7 @@ def numeric_model_features(X: pd.DataFrame) -> pd.DataFrame:
 
 
 def class_counts(y: pd.Series) -> pd.DataFrame:
-    """Return the count and percentage of each class, sorted by class name.
-
-    Parameters
-    ----------
-    y : pd.Series
-        Class labels.
-
-    Returns
-    -------
-    pd.DataFrame
-        Columns `flows` and `percent`, indexed by class.
-    """
+    """Return the count and percentage of each class, sorted by class name."""
     counts = y.value_counts().sort_index()
     return pd.DataFrame({"flows": counts, "percent": counts / counts.sum() * 100})
 
@@ -53,18 +34,8 @@ def class_counts(y: pd.Series) -> pd.DataFrame:
 def missing_values(X: pd.DataFrame) -> pd.Series:
     """Count missing values per column, keeping only columns that have any.
 
-    Cleaning removes missing and infinite values earlier in the pipeline, so the result
-    should be empty; it is computed as a check that cleaning happened.
-
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Training features.
-
-    Returns
-    -------
-    pd.Series
-        Missing count for each affected column.
+    Cleaning removes them earlier, so the result should be empty; it checks that
+    cleaning happened.
     """
     counts = X.isnull().sum()
     return counts[counts > 0]
@@ -73,20 +44,9 @@ def missing_values(X: pd.DataFrame) -> pd.Series:
 def descriptive_statistics(X_numeric: pd.DataFrame) -> pd.DataFrame:
     """Return summary statistics of every numeric feature on the raw scale.
 
-    Location (mean, median, mode), spread (standard deviation, variance, range, inter-
-    quartile range) and shape (skewness, kurtosis). The mean is far above the median
-    wherever a few very long or large flows exist, which skewness quantifies. Kurtosis
-    is excess kurtosis (0 for a normal distribution), pandas' convention.
-
-    Parameters
-    ----------
-    X_numeric : pd.DataFrame
-        Numeric features.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per feature, one column per statistic.
+    The mean sits far above the median wherever a few very long or large flows exist,
+    which skewness quantifies. Kurtosis is excess kurtosis (0 for a normal
+    distribution), pandas' convention.
     """
     q1, q3 = X_numeric.quantile(0.25), X_numeric.quantile(0.75)
     return pd.DataFrame(
@@ -109,20 +69,9 @@ def descriptive_statistics(X_numeric: pd.DataFrame) -> pd.DataFrame:
 def variance_ranking(X_numeric: pd.DataFrame) -> pd.Series:
     """Rank features by variance after the symlog transform, highest first.
 
-    On the raw scale the ranking would only reproduce the units: rates in bytes per
-    second and durations in microseconds have variances many orders of magnitude above
-    flag counts. After symlog the variance reflects how far a feature spreads relative
-    to its own magnitude.
-
-    Parameters
-    ----------
-    X_numeric : pd.DataFrame
-        Numeric features.
-
-    Returns
-    -------
-    pd.Series
-        Variance of each feature, sorted descending.
+    On the raw scale the ranking would only reproduce the units (bytes per second and
+    microseconds against flag counts); after symlog it reflects spread relative to
+    each feature's own magnitude.
     """
     return symlog(X_numeric).var().sort_values(ascending=False)
 
@@ -130,20 +79,7 @@ def variance_ranking(X_numeric: pd.DataFrame) -> pd.Series:
 def correlation_matrix(X_numeric: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     """Return the Pearson correlation of the symlog-transformed columns.
 
-    Pearson's r is sensitive to extreme values, so on the raw scale a handful of very
-    long flows would dominate; symlog removes that effect.
-
-    Parameters
-    ----------
-    X_numeric : pd.DataFrame
-        Numeric features.
-    columns : list[str]
-        Columns to include, in the order of the result.
-
-    Returns
-    -------
-    pd.DataFrame
-        Square correlation matrix.
+    A handful of very long flows would dominate Pearson's r on the raw scale.
     """
     return symlog(X_numeric[columns]).corr()
 
@@ -151,20 +87,7 @@ def correlation_matrix(X_numeric: pd.DataFrame, columns: list[str]) -> pd.DataFr
 def highly_correlated_pairs(
     corr: pd.DataFrame, threshold: float = 0.95
 ) -> pd.DataFrame:
-    """List each feature pair with |r| >= threshold once (upper triangle only).
-
-    Parameters
-    ----------
-    corr : pd.DataFrame
-        Square correlation matrix.
-    threshold : float
-        Minimum absolute correlation.
-
-    Returns
-    -------
-    pd.DataFrame
-        Columns `feature_a`, `feature_b` and `r`, sorted by |r| descending.
-    """
+    """List each feature pair with |r| >= threshold once (upper triangle only)."""
     upper = corr.where(np.triu(np.ones(corr.shape, dtype=bool), k=1))
     pairs = upper.stack().rename("r").reset_index()
     pairs.columns = ["feature_a", "feature_b", "r"]
@@ -178,9 +101,8 @@ def mutual_information_ranking(
 ) -> pd.Series:
     """Rank features by mutual information with the class label, highest first.
 
-    Mutual information captures any dependency, including the non-linear, threshold-like
-    separations of brute-force flows. An ANOVA F-test assumes roughly normal data with
-    different means, which these heavy-tailed features are not.
+    Unlike an ANOVA F-test, it does not assume roughly normal data, and it captures
+    the non-linear, threshold-like separations of brute-force flows.
 
     Parameters
     ----------
@@ -194,7 +116,7 @@ def mutual_information_ranking(
     Returns
     -------
     pd.Series
-        Mutual information of each feature, sorted descending.
+        Mutual information per feature, sorted descending.
     """
     scores = mutual_info_classif(X_numeric, y, random_state=seed)
     return pd.Series(scores, index=X_numeric.columns).sort_values(ascending=False)
@@ -203,18 +125,8 @@ def mutual_information_ranking(
 def label_entropy(y: pd.Series) -> float:
     """Return the Shannon entropy H(Y) of the labels in nats.
 
-    Mutual information between a feature and the label cannot exceed H(Y), so reporting
-    it as a share of H(Y) shows how far a feature alone determines the class.
-
-    Parameters
-    ----------
-    y : pd.Series
-        Class labels.
-
-    Returns
-    -------
-    float
-        Entropy in nats.
+    Mutual information with the label cannot exceed H(Y), so quoting it as a share of
+    H(Y) shows how far a feature alone determines the class.
     """
     p = y.value_counts(normalize=True).to_numpy()
     p = p[p > 0]
@@ -226,10 +138,9 @@ def select_diverse(
 ) -> list[str]:
     """Pick the k best-ranked features, skipping any redundant with one already picked.
 
-    Many top features carry almost the same information (for example maximum and mean
-    packet length), so a raw top-k would show the same pattern several times. Walking
-    down the ranking, a feature is kept only if its |r| (after symlog) with every kept
-    feature is below `max_abs_r`.
+    A feature is kept only if its |r| (after symlog) with every kept feature is below
+    `max_abs_r`; a raw top-k would show the same pattern several times (for example
+    maximum and mean packet length).
 
     Parameters
     ----------
@@ -264,23 +175,8 @@ def outlier_share(
 ) -> pd.DataFrame:
     """Return the % of flows outside Tukey's fences, per class.
 
-    The fences (Q1 - 1.5 IQR, Q3 + 1.5 IQR) are computed within each class because a
-    value that is extreme for benign traffic can be typical for an attack; pooled fences
-    would mix the two.
-
-    Parameters
-    ----------
-    X_numeric : pd.DataFrame
-        Numeric features.
-    y : pd.Series
-        Class labels.
-    columns : list[str]
-        Features to check.
-
-    Returns
-    -------
-    pd.DataFrame
-        Percentage outside the fences; one row per feature, one column per class.
+    The fences (Q1 - 1.5 IQR, Q3 + 1.5 IQR) are computed within each class, because a
+    value extreme for benign traffic can be typical for an attack.
     """
     rows = {}
     for label, group in X_numeric[columns].groupby(y, observed=True):
@@ -292,22 +188,7 @@ def outlier_share(
 
 
 def port_profile(X: pd.DataFrame, y: pd.Series, top: int = 3) -> pd.DataFrame:
-    """Return each class's most frequent destination ports and their share.
-
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Training features, including the destination port.
-    y : pd.Series
-        Class labels.
-    top : int
-        Number of ports per class.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per class and port.
-    """
+    """Return each class's most frequent destination ports and their share."""
     frames = []
     for label, ports in X[config.DST_PORT_COL].groupby(y, observed=True):
         share = ports.value_counts(normalize=True).head(top) * 100
@@ -324,7 +205,7 @@ def port_profile(X: pd.DataFrame, y: pd.Series, top: int = 3) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-# --- Pearson versus Spearman ---------------------------------------------------
+# --- Pearson versus Spearman ----------------------------------------------------------
 
 CORRELATION_METHODS = ("pearson_raw", "pearson_symlog", "spearman")
 
@@ -332,20 +213,9 @@ CORRELATION_METHODS = ("pearson_raw", "pearson_symlog", "spearman")
 def pairwise_correlations(X_numeric: pd.DataFrame) -> pd.DataFrame:
     """Return one row per pair of non-constant columns with three correlations.
 
-    Pearson's r measures linear association; Spearman's rank correlation measures any
-    monotonic association. A Spearman value well above Pearson suggests a curved
-    relationship that a log transform would straighten, so Pearson after symlog is
-    included: if symlog is the right transform, it brings Pearson close to Spearman.
-
-    Parameters
-    ----------
-    X_numeric : pd.DataFrame
-        Numeric features.
-
-    Returns
-    -------
-    pd.DataFrame
-        Columns `feature_a`, `feature_b` and one per method in `CORRELATION_METHODS`.
+    Pearson's r measures linear association and Spearman's rank correlation any
+    monotonic one. Pearson after symlog is included to show whether symlog brings
+    Pearson close to Spearman.
     """
     frame = X_numeric.loc[:, X_numeric.nunique() > 1].astype(float)
     matrices = {
@@ -366,20 +236,8 @@ def correlation_method_counts(
 ) -> pd.DataFrame:
     """Count the pairs whose |correlation| reaches each threshold, per measure.
 
-    0.7 marks high correlation; 0.9 and 0.95 show how the picture changes for near-
-    duplicate columns.
-
-    Parameters
-    ----------
-    pairs : pd.DataFrame
-        Output of `pairwise_correlations`.
-    thresholds : tuple[float, ...]
-        Absolute-correlation cut-offs.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per threshold, one column per measure.
+    0.7 marks high correlation; 0.9 and 0.95 show how the picture changes for
+    near-duplicate columns.
     """
     counts = {
         method: [int((pairs[method].abs() >= t).sum()) for t in thresholds]
@@ -388,7 +246,7 @@ def correlation_method_counts(
     return pd.DataFrame(counts, index=pd.Index(list(thresholds), name="threshold"))
 
 
-# --- Subsample for a readable pair plot ----------------------------------------
+# --- Subsample for a readable pair plot -----------------------------------------------
 
 
 def stratified_subsample(
@@ -400,9 +258,8 @@ def stratified_subsample(
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Draw `n` training rows for plotting, keeping every row of class `keep_all`.
 
-    A plain random draw would keep almost no FTP flows (37 of 60,000), so all of them
-    are kept and the rest of the sample is filled in proportion to the other classes.
-    This keeps a scatter matrix readable.
+    A plain random draw would keep almost no FTP flows (37 of 60,000); the rest of
+    the sample is filled in proportion to the other classes.
 
     Parameters
     ----------
@@ -427,9 +284,8 @@ def stratified_subsample(
     remaining = n - len(rare)
     shares = others.value_counts(normalize=True)
     quotas = (shares * remaining).round().astype(int)
-    quotas.iloc[0] += (
-        remaining - quotas.sum()
-    )  # make the total exactly n after rounding
+    # Rounding can miss n by a few rows; the largest class absorbs the difference.
+    quotas.iloc[0] += remaining - quotas.sum()
     rng = np.random.default_rng(seed)
     chosen = list(rare)
     for label, quota in quotas.items():
@@ -456,19 +312,7 @@ PACKET_PATTERN_COLS: tuple[str, ...] = (
 def shape_signature(X: pd.DataFrame) -> pd.Series:
     """Return a 64-bit hash of each flow's shape columns; equal hash, same packets.
 
-    Timing columns and Dst Port are left out (see `features.shape_columns`), so two
-    flows that sent identical packets at different speeds, or to another port, share a
-    signature.
-
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Flow features.
-
-    Returns
-    -------
-    pd.Series
-        Hash per flow, indexed like X.
+    Timing columns and Dst Port are left out (see `features.shape_columns`).
     """
     return pd.util.hash_pandas_object(X[shape_columns(X)], index=False).set_axis(
         X.index
@@ -476,20 +320,7 @@ def shape_signature(X: pd.DataFrame) -> pd.Series:
 
 
 def class_shape_profile(X: pd.DataFrame, y: pd.Series) -> pd.DataFrame:
-    """Return, per class, the flows, distinct shapes and largest shape with its share.
-
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Flow features.
-    y : pd.Series
-        Class labels.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per class.
-    """
+    """Return, per class, the flows, distinct shapes and the largest shape's share."""
     signature = pd.Series(shape_signature(X).to_numpy(), name="shape")
     labels = pd.Series(np.asarray(y), name="label")
     rows = {}
@@ -508,20 +339,6 @@ def packet_pattern(X: pd.DataFrame, y: pd.Series, label: str) -> pd.DataFrame:
     """Return the minimum and maximum of the packet columns for one class.
 
     The flow duration, in microseconds, is included among the columns.
-
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Flow features.
-    y : pd.Series
-        Class labels.
-    label : str
-        Class to summarise.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per column, with `min` and `max`.
     """
     flows = X.loc[
         np.asarray(y) == label, [c for c in PACKET_PATTERN_COLS if c in X.columns]

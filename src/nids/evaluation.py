@@ -45,20 +45,7 @@ HOST_FINGERPRINT_COLS = [*SENTINEL_WINDOW_COLS, "Fwd Seg Size Min"]
 
 
 def score_predictions(y_true: pd.Series, y_pred: np.ndarray) -> dict[str, float]:
-    """Return the cross-validation metrics computed on one set of predictions.
-
-    Parameters
-    ----------
-    y_true : pd.Series
-        True labels.
-    y_pred : np.ndarray
-        Predicted labels.
-
-    Returns
-    -------
-    dict[str, float]
-        Accuracy, weighted and macro F1, macro precision and recall, FTP recall.
-    """
+    """Return accuracy, F1, macro precision/recall and FTP recall for predictions."""
     return {
         "accuracy": accuracy_score(y_true, y_pred),
         "f1_weighted": f1_score(y_true, y_pred, average="weighted"),
@@ -78,20 +65,7 @@ def score_predictions(y_true: pd.Series, y_pred: np.ndarray) -> dict[str, float]
 
 
 def per_class_report(y_true: pd.Series, y_pred: np.ndarray) -> pd.DataFrame:
-    """Return precision, recall, F1 and support for each class as a table.
-
-    Parameters
-    ----------
-    y_true : pd.Series
-        True labels.
-    y_pred : np.ndarray
-        Predicted labels.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per class.
-    """
+    """Return precision, recall, F1 and support per class as a table."""
     report = classification_report(y_true, y_pred, output_dict=True, zero_division=0)
     classes = [c for c in report if c not in ("accuracy", "macro avg", "weighted avg")]
     return pd.DataFrame({c: report[c] for c in classes}).T
@@ -100,22 +74,7 @@ def per_class_report(y_true: pd.Series, y_pred: np.ndarray) -> pd.DataFrame:
 def inference_ms_per_1000(
     model: BaseEstimator, X: pd.DataFrame, repeats: int = 5
 ) -> float:
-    """Return the median prediction time over several passes, per 1,000 flows.
-
-    Parameters
-    ----------
-    model : BaseEstimator
-        Fitted model with a ``predict`` method.
-    X : pd.DataFrame
-        Flows to predict.
-    repeats : int
-        Number of timed passes.
-
-    Returns
-    -------
-    float
-        Median wall-clock time, scaled to milliseconds per 1,000 flows.
-    """
+    """Return the median prediction time over several passes, per 1,000 flows."""
     timings = []
     for _ in range(repeats):
         start = time.perf_counter()
@@ -138,7 +97,7 @@ def selected_pipeline(
     run : models.SearchRun
         Finished hyper-parameter search.
     metric : str
-        Scorer name as stored in ``cv_results_`` (without the ``mean_test_`` prefix).
+        Scorer name in ``cv_results_``, without the ``mean_test_`` prefix.
 
     Returns
     -------
@@ -154,22 +113,7 @@ def selected_pipeline(
 def fit_timed(
     pipeline: BaseEstimator, X: pd.DataFrame, y: pd.Series
 ) -> tuple[BaseEstimator, float]:
-    """Fit a pipeline, ignoring convergence warnings, and time the fit.
-
-    Parameters
-    ----------
-    pipeline : BaseEstimator
-        Unfitted pipeline.
-    X : pd.DataFrame
-        Training features.
-    y : pd.Series
-        Training labels.
-
-    Returns
-    -------
-    tuple[BaseEstimator, float]
-        The fitted pipeline and the fit time in seconds.
-    """
+    """Fit a pipeline, ignoring convergence warnings; return it with the fit seconds."""
     start = time.perf_counter()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
@@ -202,8 +146,7 @@ def variant_pipeline(
 
     Tomek links are pairs of nearest neighbours with different labels. Removing the
     majority-class member of each pair cleans the class boundary instead of inventing
-    minority flows. Like SMOTE it is distance-based, so it runs after scaling and
-    only during fit.
+    minority flows. Like SMOTE it is distance-based, so it runs after scaling.
 
     Parameters
     ----------
@@ -221,8 +164,8 @@ def variant_pipeline(
     tuple[BaseEstimator, pd.DataFrame]
         Unfitted pipeline and the feature frame it must be fitted on.
     """
-    # `params` lets a caller ablate the setting it reports (e.g. the macro-F1 choice);
-    # without it the search's refit setting (best weighted F1) is used.
+    # A caller can pass the setting it reports (e.g. the macro-F1 choice); the default
+    # is the refit setting (best weighted F1).
     params = run.search.best_params_ if params is None else params
     model_params = {
         k.removeprefix("model__"): v
@@ -280,22 +223,7 @@ def variant_pipeline(
 def cross_validated(
     pipeline: BaseEstimator, X: pd.DataFrame, y: pd.Series
 ) -> dict[str, float]:
-    """Return the mean and standard deviation of every scorer over the standard folds.
-
-    Parameters
-    ----------
-    pipeline : BaseEstimator
-        Unfitted pipeline.
-    X : pd.DataFrame
-        Training features.
-    y : pd.Series
-        Training labels.
-
-    Returns
-    -------
-    dict[str, float]
-        ``<metric>_mean`` and ``<metric>_std`` for each scorer.
-    """
+    """Return mean and standard deviation of every scorer over the standard folds."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
         result = cross_validate(
@@ -309,18 +237,7 @@ def cross_validated(
 
 
 def impurity_importance(model: BaseEstimator) -> pd.Series:
-    """Return the impurity importance of a fitted tree-based pipeline, per feature.
-
-    Parameters
-    ----------
-    model : BaseEstimator
-        Fitted pipeline whose last step has ``feature_importances_``.
-
-    Returns
-    -------
-    pd.Series
-        Importance indexed by the fitted feature names.
-    """
+    """Return the impurity importance of a fitted tree-based pipeline, per feature."""
     names = model.named_steps["preprocess"].get_feature_names_out()
     return pd.Series(model.named_steps["model"].feature_importances_, index=names)
 
@@ -337,20 +254,7 @@ def _compact(value: object) -> str:
 def selected_params_table(
     params_by_model: Mapping[str, dict], runs: Mapping[str, models.SearchRun]
 ) -> pd.DataFrame:
-    """Return the settings in use for each model, listing only non-default values.
-
-    Parameters
-    ----------
-    params_by_model : Mapping[str, dict]
-        Selected pipeline parameters keyed by algorithm name.
-    runs : Mapping[str, SearchRun]
-        Searches whose untuned pipeline holds scikit-learn's defaults.
-
-    Returns
-    -------
-    pd.DataFrame
-        Columns ``model``, ``model settings`` and ``SMOTE``.
-    """
+    """Return the settings in use for each model, listing only non-default values."""
     prep_names = {
         "preprocess__numeric__log": "transform",
         "preprocess__numeric__scale": "scaler",
@@ -387,18 +291,6 @@ def importance_table(model: BaseEstimator, top: int = 15) -> pd.DataFrame:
     Impurity importance favours features with many split points and under-rates
     features that have a near-copy, so it shows what the model uses rather than what
     matters in the traffic.
-
-    Parameters
-    ----------
-    model : BaseEstimator
-        Fitted pipeline with ``preprocess`` and ``model`` steps.
-    top : int
-        Number of features to keep.
-
-    Returns
-    -------
-    pd.DataFrame
-        Column ``impurity_importance``, indexed by feature name.
     """
     fitted_names = model.named_steps["preprocess"].get_feature_names_out()
     impurity = pd.Series(
@@ -411,22 +303,10 @@ def importance_table(model: BaseEstimator, top: int = 15) -> pd.DataFrame:
 def tree_rules_in_original_units(pipeline: BaseEstimator, max_depth: int = 3) -> str:
     """Return the top rules of a fitted decision tree with thresholds in raw units.
 
-    The tree is trained on standardised inputs, so its thresholds are z-scores
-    ("<= 1.43"). Each numeric split is converted back with the inverse of the
-    StandardScaler (x = z * scale + mean); this is valid only while the symlog step
-    is a pass-through, which is checked first.
-
-    Parameters
-    ----------
-    pipeline : BaseEstimator
-        Fitted pipeline whose ``model`` step is a decision tree.
-    max_depth : int
-        Depth at which deeper subtrees are truncated.
-
-    Returns
-    -------
-    str
-        Indented if/else rules, one per line.
+    The tree is trained on standardised inputs, so its thresholds are z-scores. Each
+    numeric split is converted back with the inverse of the StandardScaler
+    (x = z * scale + mean); this is valid only while the symlog step is a
+    pass-through, which is checked first.
     """
     preprocess = pipeline.named_steps["preprocess"]
     numeric = preprocess.named_transformers_["numeric"]
@@ -468,7 +348,7 @@ def tree_rules_in_original_units(pipeline: BaseEstimator, max_depth: int = 3) ->
     return "\n".join(lines)
 
 
-# --- Cross-validation splitters, regularisation and learning curves ----------------
+# --- Fold composition, regularisation and learning curves -----------------------------
 
 
 def fold_composition(
@@ -480,18 +360,6 @@ def fold_composition(
     fold with far fewer FTP flows than another, so per-fold FTP scores would vary for
     reasons unrelated to the model. Stratification gives every fold the same share of
     each class.
-
-    Parameters
-    ----------
-    y : pd.Series
-        Training labels.
-    minority : str
-        Class whose flows are counted.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per splitter, one column per fold, plus ``min`` and ``max``.
     """
     splitters = {
         "KFold (no shuffle)": KFold(n_splits=config.CV_FOLDS),
@@ -513,52 +381,6 @@ def fold_composition(
     return table
 
 
-def splitter_scores(
-    pipeline: BaseEstimator, X: pd.DataFrame, y: pd.Series
-) -> pd.DataFrame:
-    """Score one pipeline with ``cross_val_score`` under KFold and StratifiedKFold.
-
-    Mean and standard deviation of accuracy and macro F1 are reported so the effect
-    of the splitter on the spread of the scores is visible.
-
-    Parameters
-    ----------
-    pipeline : BaseEstimator
-        Unfitted pipeline; cloned for every fit.
-    X : pd.DataFrame
-        Training features.
-    y : pd.Series
-        Training labels.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per splitter and metric, with mean, std and per-fold scores.
-    """
-    splitters = {
-        "KFold (shuffled)": KFold(
-            n_splits=config.CV_FOLDS, shuffle=True, random_state=config.SEED
-        ),
-        "StratifiedKFold (shuffled)": models.cv_splitter(),
-    }
-    rows = []
-    for name, splitter in splitters.items():
-        for metric in ("accuracy", "f1_macro"):
-            scores = cross_val_score(
-                clone(pipeline), X, y, cv=splitter, scoring=metric, n_jobs=-1
-            )
-            rows.append(
-                {
-                    "splitter": name,
-                    "metric": metric,
-                    "mean": scores.mean(),
-                    "std": scores.std(),
-                    "per_fold": ", ".join(f"{v:.4f}" for v in scores),
-                }
-            )
-    return pd.DataFrame(rows)
-
-
 def regularisation_comparison(
     run: models.SearchRun,
     X: pd.DataFrame,
@@ -571,9 +393,9 @@ def regularisation_comparison(
     Every selected setting (transform, SMOTE) is kept; only the penalty and its
     strength change, with the saga solver because it supports both. The penalty is
     set through ``l1_ratio`` (0 gives L2, 1 gives L1). C is the inverse of the
-    regularisation strength, so a smaller C shrinks more; besides the selected C,
-    stronger penalties show how L1 removes features while L2 only shrinks them. The
-    saga tolerance is 1e-3 because the default 1e-4 is very slow here.
+    regularisation strength, so stronger penalties (smaller C) show how L1 removes
+    features while L2 only shrinks them. The saga tolerance is 1e-3 because the
+    default 1e-4 is very slow here.
 
     For each setting the features whose coefficient is exactly zero for every class
     (L1's embedded feature selection) are counted, and training- and validation-fold
@@ -654,10 +476,9 @@ def learning_curve_table(
 ) -> pd.DataFrame:
     """Return training- and validation-fold macro F1 as the training set grows.
 
-    The standard stratified folds are used, and each training fold is shuffled before
-    its first n flows are taken, so small subsets still contain FTP-BruteForce. The
-    smallest size is 30% because below that a fold would hold fewer FTP flows than
-    SMOTE's neighbour count and the pipeline could not be fitted.
+    Each training fold is shuffled before its first n flows are taken, so small
+    subsets still contain FTP-BruteForce. The smallest size is 30% because below that
+    a fold would hold fewer FTP flows than SMOTE's neighbour count.
 
     Parameters
     ----------
@@ -700,7 +521,7 @@ def learning_curve_table(
     )
 
 
-# --- Model selection, neighbour distances and unseen day ---------------------------
+# --- Model selection, neighbour distances and unseen day ------------------------------
 
 
 def apply_selection_rule(
@@ -740,9 +561,8 @@ def seed_stability(
 
     The selection rule compares CV means that differ in the fourth decimal, and one
     FTP flow moves a fold's macro F1 by about 0.02, so the choice is checked against
-    other assignments of flows to folds. Nothing is re-tuned: each pipeline keeps its
-    settings and is cloned, so only the folds change. Seed 42 reproduces the standard
-    folds and must give the original scores.
+    other assignments of flows to folds. Nothing is re-tuned, so only the folds
+    change; seed 42 reproduces the standard folds and must give the original scores.
 
     Parameters
     ----------
@@ -792,8 +612,8 @@ def nearest_train_distance(
     """Return each row's distance to its nearest training flow and that flow's label.
 
     Distances are measured in the space the k-NN model works in: ``preprocess`` is
-    the already fitted first step of its pipeline. It is not refitted, because
-    refitting on another set would change the scale and so the distances.
+    the fitted first step of its pipeline and is not refitted, because refitting on
+    another set would change the scale and so the distances.
 
     Parameters
     ----------
@@ -950,21 +770,8 @@ def time_split_row(
 def unseen_day_report(model, flows: pd.DataFrame) -> pd.DataFrame:
     """Return how a fitted model labels each true class of a new day's traffic.
 
-    Rows are the true labels of the new day, including attack types the model never
-    saw. For an unseen attack, the "predicted Benign" share is the share the
-    detector would miss.
-
-    Parameters
-    ----------
-    model : estimator
-        Fitted classifier.
-    flows : pd.DataFrame
-        Labelled flows of the new day.
-
-    Returns
-    -------
-    pd.DataFrame
-        Flow count and the share predicted as each of the three classes.
+    Rows include attack types the model never saw; for those, the "predicted Benign"
+    share is the share the detector would miss.
     """
     X = flows.drop(columns=[config.LABEL_COL])
     predicted = pd.Series(model.predict(X), index=flows.index)
@@ -987,8 +794,8 @@ def final_comparison_table(
 
     The re-tuned score without the host fingerprint is shown rather than the drop
     with the original settings, because re-tuning recovers most of the drop. Scores
-    are formatted as text for reading: five decimals for the cross-validated score,
-    so k-NN's tiny spread does not print as "1.0 ± 0.0".
+    are formatted as text, with five decimals for the cross-validated score so
+    k-NN's tiny spread does not print as "1.0 ± 0.0".
 
     Parameters
     ----------

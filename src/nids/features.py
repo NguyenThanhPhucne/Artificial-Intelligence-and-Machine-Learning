@@ -30,19 +30,7 @@ def model_columns(
     Timestamp is always dropped. Dst Port is dropped in the main model because CIC
     created the labels from the attack schedule, IPs, ports and protocol, so the port
     encodes the labelling procedure rather than traffic behaviour;
-    `include_dst_port=True` exists only for the ablation that measures this.
-
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Feature frame.
-    include_dst_port : bool
-        Keep Dst Port among the numeric columns.
-
-    Returns
-    -------
-    tuple[list[str], list[str]]
-        Categorical columns, then numeric columns, in frame order.
+    `include_dst_port=True` is for the ablation that measures this.
     """
     excluded = set(config.MODEL_EXCLUDED_COLS)
     if include_dst_port:
@@ -53,18 +41,7 @@ def model_columns(
 
 
 def timing_columns(columns) -> list[str]:
-    """Return the columns matching ``config.TIMING_COL_PATTERN``, in input order.
-
-    Parameters
-    ----------
-    columns : Iterable[str]
-        Column names to filter.
-
-    Returns
-    -------
-    list[str]
-        Timing column names.
-    """
+    """Return the columns matching ``config.TIMING_COL_PATTERN``, in input order."""
     pattern = re.compile(config.TIMING_COL_PATTERN)
     return [c for c in columns if pattern.search(c)]
 
@@ -74,17 +51,7 @@ def shape_columns(X: pd.DataFrame) -> list[str]:
 
     Two flows with equal values in all of these columns sent the same packets with the
     same sizes, headers, flags and windows; they differ only in when the packets
-    arrived.
-
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Feature frame; a Label column, if present, is ignored.
-
-    Returns
-    -------
-    list[str]
-        Categorical columns followed by the non-timing numeric columns.
+    arrived. A Label column, if present, is ignored.
     """
     categorical, numeric = model_columns(
         X.drop(columns=[config.LABEL_COL], errors="ignore")
@@ -98,49 +65,30 @@ def shape_columns(X: pd.DataFrame) -> list[str]:
 def symlog(values: pd.DataFrame | np.ndarray) -> pd.DataFrame | np.ndarray:
     """Apply sign(x) * log1p(|x|).
 
-    Plain log1p fails on the window columns, which contain -1 ("no TCP window") and
-    give -infinity. The transform is monotonic, keeps 0 at 0, and compresses the heavy
-    right tails of byte counts and microsecond durations so that variances and
-    correlations are not dominated by a few extreme flows.
-
-    Parameters
-    ----------
-    values : pd.DataFrame or np.ndarray
-        Numeric input.
-
-    Returns
-    -------
-    pd.DataFrame or np.ndarray
-        Transformed values, same type and shape as the input.
+    Plain log1p gives -infinity on the window columns, which contain -1 ("no TCP
+    window"). The map is monotonic, keeps 0 at 0, and compresses the heavy right tails
+    of byte counts and microsecond durations so that a few extreme flows do not
+    dominate variances and correlations.
     """
     return np.sign(values) * np.log1p(np.abs(values))
 
 
 def symlog_transformer() -> FunctionTransformer:
-    """Return `symlog` as a pipeline step that keeps feature names.
-
-    Returns
-    -------
-    FunctionTransformer
-        Unfitted transformer with one-to-one feature names.
-    """
+    """Return `symlog` as an unfitted pipeline step that keeps feature names."""
     return FunctionTransformer(symlog, feature_names_out="one-to-one")
 
 
 class CorrelationFilter(TransformerMixin, BaseEstimator):
     """Drop numeric columns that are strongly rank-correlated with a kept column.
 
-    Two columns with a high correlation carry largely the same information, which
-    makes linear coefficients unstable and costs fitting time. Spearman's rank
-    correlation is used rather than Pearson's because most strong relationships
-    between flow features are monotonic but curved, which Pearson under-states; ranks
-    are also unchanged by the optional symlog step, so the same columns are chosen
-    with or without it.
+    Highly correlated columns carry largely the same information, which makes linear
+    coefficients unstable. Spearman's rank correlation is used rather than Pearson's
+    because most strong relationships between flow features are monotonic but curved,
+    which Pearson under-states; ranks are also unchanged by symlog.
 
     The scan is greedy in input order: a column is kept when its |rho| with every
     column kept so far is below `threshold`. The rule is learned in `fit` only, so
-    inside a cross-validated pipeline each training fold chooses its own columns and
-    the validation fold never influences the choice.
+    inside a cross-validated pipeline each training fold chooses its own columns.
 
     Parameters
     ----------
@@ -195,15 +143,11 @@ def build_preprocessor(
 ) -> ColumnTransformer:
     """Build the unfitted column transformer: one-hot Protocol, drop constants, scale.
 
-    * Protocol (0, 6, 17) is a category, not a quantity, so it is one-hot encoded;
-      `handle_unknown` ignores an unseen protocol at prediction time instead of failing.
-    * VarianceThreshold(0) removes the columns that are constant in the training fold.
-      Ten columns are constant in the whole file, but the pipeline finds them on each
-      fold rather than from a hard-coded list, which stays correct if the data changes.
-    * StandardScaler puts features on comparable scales. Logistic Regression and SMOTE
-      (which interpolates between nearest neighbours by Euclidean distance) both need
-      this; tree models are scale-invariant, so the step is harmless for them and
-      keeps one pipeline for all.
+    Protocol (0, 6, 17) is a category, not a quantity, so it is one-hot encoded; an
+    unseen protocol is ignored at prediction time. Constant columns are found by
+    `VarianceThreshold(0)` on each training fold rather than from a hard-coded list.
+    `StandardScaler` is needed by Logistic Regression and by SMOTE (Euclidean
+    distance); trees are scale-invariant, so one pipeline serves all models.
 
     Parameters
     ----------
@@ -218,11 +162,9 @@ def build_preprocessor(
         Unfitted transformer producing named output columns.
     """
     categorical, numeric = model_columns(X, include_dst_port)
-    # A plain scikit-learn Pipeline is enough here; the imblearn Pipeline is only needed
-    # at the outer level, where the resampler sits. The "log" step is a pass-through by
-    # default; the hyper-parameter search may switch it to symlog, because heavy right
-    # tails can dominate a linear model even after standardisation (trees are
-    # unaffected by monotonic maps).
+    # A plain scikit-learn Pipeline suffices; only the outer imblearn Pipeline needs to
+    # hold the resampler. "log" passes through unless the search switches it to symlog,
+    # which helps linear models with heavy right tails (trees are unaffected).
     numeric_steps = SkPipeline(
         [
             ("log", "passthrough"),
@@ -254,11 +196,10 @@ def build_pipeline(
 ) -> Pipeline:
     """Assemble preprocessing, an optional resampler (SMOTE) and an estimator.
 
-    The resampler sits after scaling and inside the imblearn Pipeline rather than
-    resampling before cross-validation: imblearn applies samplers only during `fit`,
-    so synthetic flows are created from each training fold alone and never appear in a
-    validation fold or the test set. Resampling before the split would let synthetic
-    copies of test-like flows into training and inflate every score.
+    The resampler sits inside the imblearn Pipeline after scaling: samplers run only
+    during `fit`, so synthetic flows come from each training fold alone and never
+    reach a validation fold or the test set. Resampling before the split would inflate
+    every score.
 
     Parameters
     ----------

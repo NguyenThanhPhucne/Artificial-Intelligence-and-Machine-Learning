@@ -61,7 +61,7 @@ def test_missing_values_reports_only_columns_with_gaps():
     ],
 )
 def test_level_of_measurement(column, values, expected):
-    assert data.level_of_measurement(column, "numeric", pd.Series(values)) == expected
+    assert data.level_of_measurement(column, pd.Series(values)) == expected
 
 
 def test_stratified_folds_keep_the_rare_class_balanced():
@@ -327,3 +327,31 @@ def test_impurity_importance_names_every_fitted_feature():
     importance = evaluation.impurity_importance(model.fit(X, y))
     assert importance.sum() == pytest.approx(1.0)
     assert "Flow Duration" in importance.index
+
+
+def test_grid_heatmap_keeps_the_unlimited_depth_row_and_labels_every_cell():
+    table = pd.DataFrame(
+        [[0.98, 0.97], [0.99, 0.96]],
+        index=pd.Index([np.nan, 5.0], name="max_depth"),
+        columns=pd.Index([1, 10], name="min_samples_leaf"),
+    )
+    fig = plotting.plot_grid_heatmap(table, "Mean CV macro F1", "Grid")
+    ax = fig.axes[0]
+    assert [t.get_text() for t in ax.get_yticklabels()] == ["None", "5"]
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["1", "10"]
+    assert sorted(t.get_text() for t in ax.texts) == [
+        "0.9600",
+        "0.9700",
+        "0.9800",
+        "0.9900",
+    ]
+
+
+def test_grid_heatmap_accepts_labels_already_converted_to_text():
+    table = pd.DataFrame(
+        [[0.98], [0.99]],
+        index=pd.Index(["None", 5], name="max_depth"),
+        columns=pd.Index([1], name="min_samples_leaf"),
+    )
+    ax = plotting.plot_grid_heatmap(table, "Mean CV macro F1", "Grid").axes[0]
+    assert [t.get_text() for t in ax.get_yticklabels()] == ["None", "5"]

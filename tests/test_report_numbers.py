@@ -1,4 +1,4 @@
-"""Tests for the store of report numbers behind the {{n:key}} placeholders."""
+"""Tests for the store of formatted numbers that the report quotes."""
 
 from __future__ import annotations
 

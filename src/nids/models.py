@@ -54,18 +54,8 @@ REFIT_METRIC = "f1_weighted"
 def cv_splitter(seed: int = config.SEED) -> StratifiedKFold:
     """Return the 5-fold stratified splitter shared by every model and experiment.
 
-    A fixed seed makes the folds random but identical across models; comparing models on
-    different folds would add fold-to-fold noise.
-
-    Parameters
-    ----------
-    seed : int
-        Random state for the shuffle.
-
-    Returns
-    -------
-    StratifiedKFold
-        Shuffled 5-fold splitter.
+    A fixed seed makes the folds random but identical across models; different folds
+    would add fold-to-fold noise to the comparison.
     """
     return StratifiedKFold(n_splits=config.CV_FOLDS, shuffle=True, random_state=seed)
 
@@ -73,14 +63,9 @@ def cv_splitter(seed: int = config.SEED) -> StratifiedKFold:
 def scorers() -> dict[str, object]:
     """Return the metrics recorded in every cross-validation.
 
-    Weighted F1 is the selection metric. Benign is 85% of the data, so weighted F1 can
-    stay near 1.0 while the rare class is missed; macro F1, macro recall and the recall
-    of FTP-BruteForce alone are recorded as well.
-
-    Returns
-    -------
-    dict[str, object]
-        Scorer name to scikit-learn scoring argument.
+    Benign is 85% of the data, so the selection metric (weighted F1) can stay near 1.0
+    while the rare class is missed; macro F1, macro recall and the recall of
+    FTP-BruteForce alone are recorded as well.
     """
     return {
         "accuracy": "accuracy",
@@ -98,19 +83,8 @@ def make_smote(seed: int = config.SEED) -> SMOTE:
     """Return a SMOTE sampler that oversamples only FTP-BruteForce, to a capped size.
 
     FTP has about 30 flows per training fold, so balancing it to the majority size would
-    interpolate ~50,000 synthetic points from 30 real ones, a region no real flow
-    occupies. SSH-Bruteforce (15%) is left as it is. The target size and k_neighbors are
-    tuned in the search; k must stay below the ~30 FTP flows in a fold.
-
-    Parameters
-    ----------
-    seed : int
-        Random state for the sampler.
-
-    Returns
-    -------
-    SMOTE
-        Unfitted sampler for use inside an imbalanced-learn pipeline.
+    interpolate ~50,000 synthetic points from 30 real ones. The target size and
+    k_neighbors are tuned in the search; k must stay below the ~30 FTP flows in a fold.
     """
     return SMOTE(
         sampling_strategy={MINORITY_CLASS: 1_000}, k_neighbors=5, random_state=seed
@@ -120,21 +94,9 @@ def make_smote(seed: int = config.SEED) -> SMOTE:
 def default_estimators(seed: int = config.SEED) -> dict[str, BaseEstimator]:
     """Return each algorithm with seeded scikit-learn defaults, the untuned baseline.
 
-    Logistic Regression uses max_iter=2,000 because lbfgs does not converge in 100
-    iterations on this data. Random Forest and k-NN use one thread per fit because the
-    search already parallelises over folds. The SVM kernel cache is 1 GB (speed only)
-    and max_iter=1,000,000 ensures a search terminates: libsvm has no default iteration
-    limit, and converged fits needed at most about 6,300 iterations.
-
-    Parameters
-    ----------
-    seed : int
-        Random state for the algorithms that take one.
-
-    Returns
-    -------
-    dict[str, BaseEstimator]
-        Unfitted estimator for each name in `MODEL_NAMES`.
+    Logistic Regression needs max_iter=2,000 because lbfgs does not converge in 100
+    iterations here. The SVC gets max_iter=1,000,000 so a search terminates: libsvm has
+    no default limit, and converged fits needed at most about 6,300 iterations.
     """
     return {
         LOGREG: LogisticRegression(max_iter=2_000, random_state=seed),
@@ -151,16 +113,6 @@ def supports_class_weight(name: str) -> bool:
     """Return whether the algorithm can re-weight classes itself.
 
     k-NN and Gaussian Naive Bayes cannot.
-
-    Parameters
-    ----------
-    name : str
-        Algorithm name from `MODEL_NAMES`.
-
-    Returns
-    -------
-    bool
-        True if the estimator has a `class_weight` parameter.
     """
     return "class_weight" in default_estimators()[name].get_params()
 
@@ -173,20 +125,8 @@ def _smote_space() -> dict[str, list]:
 def search_spaces() -> dict[str, dict[str, object]]:
     """Return the hyper-parameter distributions sampled for each algorithm.
 
-    * Logistic Regression: C on a log scale; optional symlog before scaling.
-    * Decision Tree: depth, minimum leaf size and split criterion.
-    * Random Forest: trees, depth, leaf size and share of features tried per split.
-    * k-NN: k (at most 15, below ~30 FTP flows per fold), weights, p, scaler, symlog.
-    * Gaussian Naive Bayes: var_smoothing on a log scale; symlog for skewed features.
-    * Support Vector Machine: kernel, C on a log scale, class weights, symlog.
-    * Gradient Boosting (histogram): learning rate, rounds, depth, leaf size, L2.
-
-    Every space also holds the SMOTE target size and k_neighbors.
-
-    Returns
-    -------
-    dict[str, dict[str, object]]
-        Search space for each algorithm, keyed by pipeline parameter name.
+    Every space also holds the SMOTE target size and k_neighbors. k for k-NN stops at
+    15, below the ~30 FTP flows in a fold.
     """
     return {
         LOGREG: {
@@ -260,55 +200,34 @@ def _label(param: str) -> str:
 
 
 def describe_params(params: dict[str, object]) -> dict[str, object]:
-    """Return pipeline parameters with short names and printable values.
-
-    Parameters
-    ----------
-    params : dict[str, object]
-        Parameters as returned by ``best_params_`` of a search.
-
-    Returns
-    -------
-    dict[str, object]
-        Short parameter name mapped to a printable value.
-    """
+    """Return pipeline parameters with short names and printable values."""
     return {_label(key): _readable(value) for key, value in params.items()}
 
 
-def search_space_table() -> pd.DataFrame:
-    """Return one row per searched parameter of every algorithm.
+def _describe_values(dist: object) -> str:
+    """Return a scipy distribution or a list of candidates as short text."""
+    if hasattr(dist, "dist"):
+        return f"{dist.dist.name}({dist.args[0]:g}, {dist.args[1]:g})"
+    return ", ".join(str(_readable(v)) for v in dist)
 
-    Returns
-    -------
-    pd.DataFrame
-        Columns ``model``, ``parameter`` and ``values searched``.
-    """
+
+def search_space_table() -> pd.DataFrame:
+    """Return one row per searched parameter of every algorithm."""
     rows = []
     for name, space in search_spaces().items():
         for param, dist in space.items():
-            if hasattr(dist, "dist"):
-                values = f"{dist.dist.name}({dist.args[0]:g}, {dist.args[1]:g})"
-            else:
-                values = ", ".join(str(_readable(v)) for v in dist)
             rows.append(
-                {"model": name, "parameter": _label(param), "values searched": values}
+                {
+                    "model": name,
+                    "parameter": _label(param),
+                    "values searched": _describe_values(dist),
+                }
             )
     return pd.DataFrame(rows)
 
 
 def best_params_table(runs: dict[str, SearchRun]) -> pd.DataFrame:
-    """Return the setting each search selected, one row per parameter.
-
-    Parameters
-    ----------
-    runs : dict[str, SearchRun]
-        Finished searches keyed by algorithm name.
-
-    Returns
-    -------
-    pd.DataFrame
-        Columns ``model``, ``parameter`` and ``selected value``.
-    """
+    """Return the setting each search selected, one row per parameter."""
     rows = []
     for name, run in runs.items():
         for param, value in describe_params(run.search.best_params_).items():
@@ -316,54 +235,13 @@ def best_params_table(runs: dict[str, SearchRun]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def baseline_cv(
-    name: str, X: pd.DataFrame, y: pd.Series, seed: int = config.SEED
-) -> pd.DataFrame:
-    """Cross-validate a default model with the shared preprocessing, without SMOTE.
-
-    This is the reference that tuning and resampling must beat; it uses the same folds
-    and scorers as the search.
-
-    Parameters
-    ----------
-    name : str
-        Algorithm name from `MODEL_NAMES`.
-    X : pd.DataFrame
-        Training features.
-    y : pd.Series
-        Training labels.
-    seed : int
-        Random state for the model and the folds.
-
-    Returns
-    -------
-    pd.DataFrame
-        Per-fold fit times and train and validation scores.
-    """
-    pipeline = build_pipeline(X, default_estimators(seed)[name])
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", ConvergenceWarning)
-        result = cross_validate(
-            pipeline,
-            X,
-            y,
-            cv=cv_splitter(seed),
-            scoring=scorers(),
-            return_train_score=True,
-            n_jobs=-1,
-        )
-    return pd.DataFrame(result)
-
-
 def dummy_baselines(
     X: pd.DataFrame, y: pd.Series, seed: int = config.SEED
 ) -> pd.DataFrame:
     """Score chance level with a majority-class and a stratified random classifier.
 
-    Both ignore the features and learn only the class shares of each training fold, so
-    they set the floor every real model must clear. A class that a classifier never
-    predicts in a fold has undefined precision, scored 0; the warning is silenced, and
-    n_jobs=1 keeps the filter in this process.
+    A class never predicted in a fold has undefined precision, scored 0; the warning
+    is silenced, and n_jobs=1 keeps the filter in this process.
 
     Parameters
     ----------
@@ -407,9 +285,9 @@ class SearchRun:
     Attributes
     ----------
     name : str
-        Algorithm name.
+        Algorithm name from `MODEL_NAMES`.
     search : RandomizedSearchCV
-        Fitted search.
+        Fitted search; `best_estimator_` is refitted on the whole training set.
     search_seconds : float
         Wall-clock time of the search.
     fit_seconds : float
@@ -425,29 +303,23 @@ class SearchRun:
     predict_ms_per_1000: float
 
 
-def run_search(
+def make_search(
     name: str,
     X: pd.DataFrame,
-    y: pd.Series,
-    n_iter: int = 20,
+    n_iter: int = config.N_SEARCH_ITER,
     seed: int = config.SEED,
-) -> SearchRun:
-    """Tune one algorithm by randomized search inside the SMOTE pipeline, then time it.
+) -> RandomizedSearchCV:
+    """Return the unfitted randomized search for one algorithm.
 
-    A randomized search covers continuous ranges such as C and the number of trees at a
-    fraction of a grid's cost, which matters because every setting is fitted five times.
-    Training time is scikit-learn's `refit_time_`. Inference time is the median of three
-    passes over the training set, scaled to 1,000 flows, so the test set stays
-    untouched.
+    Notebook 03 builds the same object in a cell; this copy serves callers that only
+    need the search (notebook 04, `predict.py`) when no cache exists.
 
     Parameters
     ----------
     name : str
         Algorithm name from `MODEL_NAMES`.
     X : pd.DataFrame
-        Training features.
-    y : pd.Series
-        Training labels.
+        Training features, used to choose the pipeline columns.
     n_iter : int
         Number of settings sampled.
     seed : int
@@ -455,10 +327,10 @@ def run_search(
 
     Returns
     -------
-    SearchRun
-        Fitted search and its timings.
+    RandomizedSearchCV
+        Search over the SMOTE pipeline, refitted on weighted F1.
     """
-    search = RandomizedSearchCV(
+    return RandomizedSearchCV(
         estimator=build_pipeline(
             X, default_estimators(seed)[name], sampler=make_smote(seed)
         ),
@@ -472,6 +344,89 @@ def run_search(
         return_train_score=True,
         error_score="raise",
     )
+
+
+def _structure(estimator: object) -> object:
+    """Return the steps and class names of a nested pipeline, without fitted values."""
+    if hasattr(estimator, "steps"):
+        return [(name, _structure(step)) for name, step in estimator.steps]
+    if hasattr(estimator, "transformers"):
+        return [
+            (name, _structure(step), list(columns))
+            for name, step, columns in estimator.transformers
+        ]
+    return type(estimator).__name__
+
+
+def search_signature(search: RandomizedSearchCV | GridSearchCV) -> dict[str, object]:
+    """Return the settings that decide a search's result, in comparable form.
+
+    Frozen scipy distributions compare by identity, so each searched parameter is
+    described by its text form instead. The preprocessing is compared by its steps
+    and columns: the repr of the symlog transformer holds a memory address.
+
+    Parameters
+    ----------
+    search : RandomizedSearchCV or GridSearchCV
+        Fitted or unfitted search.
+
+    Returns
+    -------
+    dict[str, object]
+        Model and sampler settings, searched values, folds, scorers and seeds.
+    """
+    steps = search.estimator.named_steps
+    space = getattr(search, "param_distributions", None) or search.param_grid
+    return {
+        "pipeline": _structure(search.estimator),
+        "model": repr(steps["model"]),
+        "resample": repr(steps.get("resample")),
+        "space": {key: _describe_values(dist) for key, dist in sorted(space.items())},
+        "n_iter": getattr(search, "n_iter", None),
+        "scoring": {
+            key: repr(scorer) for key, scorer in sorted(search.scoring.items())
+        },
+        "refit": search.refit,
+        "cv": repr(search.cv),
+        "random_state": getattr(search, "random_state", None),
+    }
+
+
+def run_search(
+    name: str,
+    X: pd.DataFrame,
+    y: pd.Series,
+    n_iter: int = config.N_SEARCH_ITER,
+    seed: int = config.SEED,
+    search: RandomizedSearchCV | None = None,
+) -> SearchRun:
+    """Fit one randomized search inside the SMOTE pipeline, then time the best model.
+
+    Inference time is the median of three passes over the training set, so the test
+    set stays untouched.
+
+    Parameters
+    ----------
+    name : str
+        Algorithm name from `MODEL_NAMES`.
+    X : pd.DataFrame
+        Training features.
+    y : pd.Series
+        Training labels.
+    n_iter : int
+        Number of settings sampled when `search` is not given.
+    seed : int
+        Random state when `search` is not given.
+    search : RandomizedSearchCV or None
+        Unfitted search to run; by default `make_search(name, X, n_iter, seed)`.
+
+    Returns
+    -------
+    SearchRun
+        Fitted search and its timings.
+    """
+    if search is None:
+        search = make_search(name, X, n_iter=n_iter, seed=seed)
     start = time.perf_counter()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
@@ -493,22 +448,9 @@ def run_search(
 def data_fingerprint(X: pd.DataFrame, y: pd.Series | None = None) -> str:
     """Return a SHA-256 of the data a cached result was computed from.
 
-    The hash covers values, row index, column names and labels. Keying on the shape of X
-    alone would silently reuse stale results for different data of the same size.
-    `hash_pandas_object` hashes values and index but not column names, so the names are
-    added explicitly.
-
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Features.
-    y : pd.Series or None
-        Labels; left out of the hash if None.
-
-    Returns
-    -------
-    str
-        Hex digest.
+    Keying on the shape of X alone would silently reuse stale results for different
+    data of the same size. `hash_pandas_object` hashes values and index but not column
+    names, so the names are added explicitly.
     """
     digest = hashlib.sha256()
     digest.update("\x1f".join(map(str, X.columns)).encode())
@@ -557,13 +499,13 @@ def load_or_run_search(
     seed: int = config.SEED,
     force: bool = False,
     tag: str = "",
+    search: RandomizedSearchCV | None = None,
 ) -> SearchRun:
     """Return the cached search for these settings, or run and cache it.
 
-    The cache key is the model, n_iter and seed, plus a fingerprint of the training data
-    so that a cache built on other data is never reused. `tag` names a search on a
-    different column set (for example "nofp", without the attacking hosts' TCP settings)
-    so it does not overwrite the main cache.
+    The cache key is the model, n_iter and seed, plus a fingerprint of the training
+    data so that a cache built on other data is never reused. When `search` is given,
+    a cached search with other settings is an error rather than a silent reuse.
 
     Parameters
     ----------
@@ -580,18 +522,37 @@ def load_or_run_search(
     force : bool
         Recompute even if a fresh cache exists.
     tag : str
-        Suffix of the cache file for a search on other columns.
+        Names a search on a different column set (for example "nofp"), so it does not
+        overwrite the main cache.
+    search : RandomizedSearchCV or None
+        Unfitted search to run; by default `make_search(name, X, n_iter, seed)`.
+        When given, its own n_iter and random_state name the cache file.
 
     Returns
     -------
     SearchRun
         Cached or newly computed search.
+
+    Raises
+    ------
+    ValueError
+        If the cached search was run with settings other than `search`.
     """
+    if search is not None:
+        n_iter, seed = search.n_iter, search.random_state
     path = _cache_path(name, n_iter, seed, tag)
     stored = None if force else _load_if_fresh(path, X, y)
     if stored is not None:
-        return stored["run"]
-    run = run_search(name, X, y, n_iter=n_iter, seed=seed)
+        run = stored["run"]
+        if search is not None and search_signature(search) != search_signature(
+            run.search
+        ):
+            raise ValueError(
+                f"{name}: the cached search used other settings; "
+                "rerun with NIDS_FORCE_RETRAIN=1"
+            )
+        return run
+    run = run_search(name, X, y, n_iter=n_iter, seed=seed, search=search)
     path.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(
         {"shape": X.shape, "fingerprint": data_fingerprint(X, y), "run": run}, path
@@ -602,15 +563,9 @@ def load_or_run_search(
 def tree_grid() -> dict[str, list]:
     """Return the exhaustive grid for the Decision Tree.
 
-    It covers the same ranges as the tree's randomised space, as finite lists and with
-    the SMOTE settings: 6 x 6 x 2 x 3 x 2 = 432 settings, i.e. 2,160 fits with 5-fold CV
-    against 100 for the randomised search. The tree is the only model cheap enough to
-    search exhaustively.
-
-    Returns
-    -------
-    dict[str, list]
-        Grid keyed by pipeline parameter name.
+    It covers the same ranges as the randomised space, as finite lists and with the
+    SMOTE settings: 6 x 6 x 2 x 3 x 2 = 432 settings, i.e. 2,160 fits with 5-fold CV
+    against 100 for the randomised search. Only the tree is cheap enough for this.
     """
     return {
         "model__max_depth": [None, 5, 10, 15, 20, 30],
@@ -621,12 +576,17 @@ def tree_grid() -> dict[str, list]:
 
 
 def load_or_run_grid_search(
-    X: pd.DataFrame, y: pd.Series, seed: int = config.SEED, force: bool = False
+    X: pd.DataFrame,
+    y: pd.Series,
+    seed: int = config.SEED,
+    force: bool = False,
+    search: GridSearchCV | None = None,
 ) -> tuple[GridSearchCV, float]:
     """Run GridSearchCV for the Decision Tree, or load it from the cache.
 
-    Apart from the grid, everything matches `run_search` (pipeline, folds, scorers,
-    refit metric), so the two searches differ only in how they choose settings.
+    Apart from the grid, everything matches `run_search`, so the two searches differ
+    only in how they choose settings. When `search` is given, a cached grid search
+    with other settings is an error rather than a silent reuse.
 
     Parameters
     ----------
@@ -638,28 +598,43 @@ def load_or_run_grid_search(
         Random state.
     force : bool
         Recompute even if a fresh cache exists.
+    search : GridSearchCV or None
+        Unfitted grid search to run; by default the grid of `tree_grid()`.
 
     Returns
     -------
     tuple[GridSearchCV, float]
         Fitted search and its wall-clock seconds.
+
+    Raises
+    ------
+    ValueError
+        If the cached grid search was run with settings other than `search`.
     """
     path = config.MODELS_DIR / f"decision_tree_grid_seed{seed}.joblib"
     stored = None if force else _load_if_fresh(path, X, y)
     if stored is not None:
+        if search is not None and search_signature(search) != search_signature(
+            stored["search"]
+        ):
+            raise ValueError(
+                "Decision Tree grid: the cached search used other settings; "
+                "rerun with NIDS_FORCE_RETRAIN=1"
+            )
         return stored["search"], stored["seconds"]
-    search = GridSearchCV(
-        estimator=build_pipeline(
-            X, default_estimators(seed)[TREE], sampler=make_smote(seed)
-        ),
-        param_grid=tree_grid(),
-        scoring=scorers(),
-        refit=REFIT_METRIC,
-        cv=cv_splitter(seed),
-        n_jobs=-1,
-        return_train_score=True,
-        error_score="raise",
-    )
+    if search is None:
+        search = GridSearchCV(
+            estimator=build_pipeline(
+                X, default_estimators(seed)[TREE], sampler=make_smote(seed)
+            ),
+            param_grid=tree_grid(),
+            scoring=scorers(),
+            refit=REFIT_METRIC,
+            cv=cv_splitter(seed),
+            n_jobs=-1,
+            return_train_score=True,
+            error_score="raise",
+        )
     start = time.perf_counter()
     search.fit(X, y)
     seconds = time.perf_counter() - start
@@ -679,9 +654,8 @@ def load_or_run_grid_search(
 def cached(name: str, compute, X: pd.DataFrame, force: bool = False):
     """Return the cached result of an expensive analysis, computing it if needed.
 
-    Ablations, learning curves and the regularisation path are deterministic but slow,
-    so they are stored under models/ by name and by a fingerprint of the training
-    features, like the searches. `NIDS_FORCE_RETRAIN=1` rebuilds them.
+    The cache file is named by `name` and keyed by a fingerprint of the training
+    features, like the searches. `NIDS_FORCE_RETRAIN=1` rebuilds it.
 
     Parameters
     ----------
@@ -717,18 +691,7 @@ def cached(name: str, compute, X: pd.DataFrame, force: bool = False):
 def best_cv_summary(run: SearchRun) -> pd.DataFrame:
     """Return mean and standard deviation of every metric for the selected setting.
 
-    The gap between the validation-fold and training-fold scores shows how much each
-    model over-fits.
-
-    Parameters
-    ----------
-    run : SearchRun
-        Finished search.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per metric; validation and train mean and standard deviation.
+    The gap between validation and training scores shows how much a model over-fits.
     """
     results, best = run.search.cv_results_, run.search.best_index_
     rows = {}
@@ -743,20 +706,7 @@ def best_cv_summary(run: SearchRun) -> pd.DataFrame:
 
 
 def fold_scores(run: SearchRun, metric: str) -> np.ndarray:
-    """Return the per-fold validation scores of the selected setting for one metric.
-
-    Parameters
-    ----------
-    run : SearchRun
-        Finished search.
-    metric : str
-        Scorer name.
-
-    Returns
-    -------
-    np.ndarray
-        One score per cross-validation fold.
-    """
+    """Return the per-fold validation scores of the selected setting for one metric."""
     results, best = run.search.cv_results_, run.search.best_index_
     return np.array(
         [results[f"split{k}_test_{metric}"][best] for k in range(config.CV_FOLDS)]
@@ -770,22 +720,7 @@ def out_of_fold_predictions(
 ) -> np.ndarray:
     """Predict every training flow with a model that did not see it.
 
-    A confusion matrix on these predictions is not inflated by the model memorising the
-    rows it was fitted on.
-
-    Parameters
-    ----------
-    run : SearchRun
-        Finished search; its best estimator is cloned for each fold.
-    X : pd.DataFrame
-        Training features.
-    y : pd.Series
-        Training labels.
-
-    Returns
-    -------
-    np.ndarray
-        Predicted label for each row of X.
+    A confusion matrix on these predictions is not inflated by memorised rows.
     """
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)

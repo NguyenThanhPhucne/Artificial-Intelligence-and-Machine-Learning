@@ -120,8 +120,7 @@ def test_report_only_sections_are_not_in_the_notebooks():
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
 def test_notebook_cells_are_short_and_write_no_report_text(path):
-    # Each cell does one thing; copy-ready report paragraphs belong in the Word
-    # report, not here.
+    # Each cell does one thing; report paragraphs belong in the report, not here.
     code = [
         c.source
         for c in nbformat.read(path, as_version=4).cells

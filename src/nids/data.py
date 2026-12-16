@@ -29,43 +29,19 @@ NON_FEATURE_COLS = (config.LABEL_COL, config.TIMESTAMP_COL)
 
 
 def raw_columns(path: Path = config.RAW_CSV) -> list[str]:
-    """Return the column names of the raw CSV, reading the header only.
-
-    Parameters
-    ----------
-    path : Path
-        Raw CSV file.
-
-    Returns
-    -------
-    list[str]
-        Column names in file order.
-    """
+    """Return the column names of the raw CSV, reading the header only."""
     return pd.read_csv(path, nrows=0).columns.tolist()
 
 
 def read_raw_in_chunks(
     path: Path = config.RAW_CSV, chunksize: int = config.CHUNK_SIZE
 ) -> Iterator[pd.DataFrame]:
-    """Yield the raw CSV in chunks with explicit dtypes.
+    """Yield the raw CSV in chunks, reading every feature as float64.
 
-    Every feature is read as float64 so that pandas does not infer types per chunk
-    (which can disagree between chunks) and the strings 'Infinity' and 'NaN' parse into
-    IEEE values. float32 is avoided: large integers such as Flow Duration (> 2**24
-    microseconds) lose precision, which would merge distinct flows and distort the
+    Explicit dtypes stop pandas inferring types per chunk, and 'Infinity' and 'NaN'
+    parse as IEEE values. float32 would lose precision on large integers such as Flow
+    Duration (> 2**24 microseconds), merging distinct flows and distorting the
     duplicate count.
-
-    Parameters
-    ----------
-    path : Path
-        Raw CSV file.
-    chunksize : int
-        Rows per chunk.
-
-    Yields
-    ------
-    pd.DataFrame
-        One chunk of the file.
     """
     dtypes: dict[str, str] = {
         c: "float64" for c in raw_columns(path) if c not in NON_FEATURE_COLS
@@ -75,18 +51,7 @@ def read_raw_in_chunks(
 
 
 def feature_columns(df: pd.DataFrame) -> list[str]:
-    """Return the flow attributes: every column except the label and the timestamp.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Frame holding the raw columns.
-
-    Returns
-    -------
-    list[str]
-        Attribute column names in frame order.
-    """
+    """Return the flow attributes: every column except the label and the timestamp."""
     return [c for c in df.columns if c not in NON_FEATURE_COLS]
 
 
@@ -95,20 +60,8 @@ def attribute_table(
 ) -> pd.DataFrame:
     """Build one row per column: CIC description, role and observed values.
 
-    A mismatch between the reference table and the data raises an error, so a renamed
-    or missing column cannot go unnoticed.
-
-    Parameters
-    ----------
-    frame : pd.DataFrame
-        Data whose columns are described.
-    reference_path : Path
-        CSV with the CIC column descriptions and roles.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per column, including its level of measurement.
+    Raises ValueError if the reference table and the data disagree on columns, so a
+    renamed or missing column cannot go unnoticed.
     """
     reference = pd.read_csv(reference_path, keep_default_na=False)
     missing = set(frame.columns) ^ set(reference["csv_column"])
@@ -129,36 +82,19 @@ def attribute_table(
     )
     table["constant"] = table["n_unique"] == 1
     table["level_of_measurement"] = [
-        level_of_measurement(row.csv_column, row.role, frame[row.csv_column])
+        level_of_measurement(row.csv_column, frame[row.csv_column])
         for row in table.itertuples()
     ]
     return table
 
 
-def level_of_measurement(column: str, role: str, values: pd.Series) -> str:
+def level_of_measurement(column: str, values: pd.Series) -> str:
     """Classify a column by Stevens' levels of measurement.
 
-    * Label and Protocol are nominal: the numbers 0, 6, 17 name protocols, no order.
-    * Dst Port is nominal too: port 22 is not "more" than port 21.
-    * Timestamp is interval: differences are meaningful, but there is no true zero.
-    * Every other column is a count, a size, a duration or a rate with a true zero, so
-      ratio scale; the result also says whether the observed values are whole numbers
-      (discrete) or not (continuous). The -1 "no window observed" code is a sentinel
-      inside an otherwise ratio-scale count.
-
-    Parameters
-    ----------
-    column : str
-        Column name.
-    role : str
-        Role from the reference table (unused for the decision).
-    values : pd.Series
-        Observed values of the column.
-
-    Returns
-    -------
-    str
-        "nominal", "interval", "ratio (discrete)" or "ratio (continuous)".
+    Label, Protocol and Dst Port are nominal (port 22 is not "more" than port 21),
+    Timestamp is interval, and the rest are ratio scale, discrete or continuous by
+    their observed values. The -1 "no window observed" code is a sentinel inside an
+    otherwise ratio-scale count.
     """
     if column in (config.LABEL_COL, config.PROTOCOL_COL, config.DST_PORT_COL):
         return "nominal"
@@ -187,23 +123,9 @@ class ChunkCleaning:
 def clean_chunk(chunk: pd.DataFrame) -> ChunkCleaning:
     """Drop rows with non-finite values or physically impossible negative values.
 
-    1. +/-Infinity becomes NaN and every row containing NaN is dropped. Infinity comes
-       from CICFlowMeter dividing by a zero flow duration (bytes/s, packets/s);
-       imputing a rate for a zero-length flow would invent a value, and these rows are
-       a tiny share of the file.
-    2. Rows with a negative value outside the "-1 = no TCP window" columns
-       (``config.SENTINEL_NEGATIVE_COLS``) are dropped, because a negative duration
-       or inter-arrival time can only be a clock error.
-
-    Parameters
-    ----------
-    chunk : pd.DataFrame
-        One chunk of the raw file.
-
-    Returns
-    -------
-    ChunkCleaning
-        Kept rows and removal counts by label and by column.
+    Infinity comes from CICFlowMeter dividing by a zero flow duration; imputing a rate
+    for a zero-length flow would invent a value. Negative values outside
+    ``config.SENTINEL_NEGATIVE_COLS`` can only be clock errors.
     """
     features = feature_columns(chunk)
     values = chunk[features]
@@ -238,21 +160,9 @@ def flow_hash(
 ) -> pd.Series:
     """Return a 64-bit hash of each row's feature vector, ignoring label and `ignore`.
 
-    Hashing allows de-duplicating ~1M rows chunk by chunk without holding every row in
-    memory; with ~1M rows the probability of any 64-bit collision is about 3e-8. Adding
-    0.0 maps -0.0 to 0.0, so equal numbers always hash equally.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Rows to hash.
-    ignore : tuple[str, ...]
-        Extra columns left out of the hash.
-
-    Returns
-    -------
-    pd.Series
-        uint64 hash per row.
+    Hashing allows de-duplicating ~1M rows chunk by chunk (the chance of any 64-bit
+    collision is about 3e-8). Adding 0.0 maps -0.0 to 0.0, so equal numbers hash
+    equally.
     """
     cols = [c for c in df.columns if c != LABEL and c not in ignore]
     return pd.util.hash_pandas_object(df[cols] + 0.0, index=False)
@@ -277,15 +187,8 @@ class PreparationReport:
     def stage_table(self, sample: pd.Series | None = None) -> pd.DataFrame:
         """Return a table with one row per stage and one column per label plus Total.
 
-        Parameters
-        ----------
-        sample : pd.Series or None
-            Per-label counts of the final sample; adds a last stage when given.
-
-        Returns
-        -------
-        pd.DataFrame
-            Integer counts per stage and label.
+        A last stage is added when `sample` (per-label counts of the final sample) is
+        given.
         """
         stages = {
             "1. Raw file": self.raw,
@@ -317,23 +220,10 @@ def build_unique_flows(
 ) -> tuple[pd.DataFrame, PreparationReport]:
     """Read, clean and de-duplicate the raw file into a sampling frame and a report.
 
-    A flow is a duplicate when its features (ignoring Timestamp and Dst Port) and its
-    label match an earlier row; the first occurrence is kept. Feature vectors that
-    appear under more than one label are removed entirely: their ground truth is
-    contradictory, so no model can be right on both copies and keeping either would
-    be arbitrary.
-
-    Parameters
-    ----------
-    path : Path
-        Raw CSV file.
-    chunksize : int
-        Rows per chunk.
-
-    Returns
-    -------
-    tuple[pd.DataFrame, PreparationReport]
-        Unique flows with a categorical label, and the per-stage counts.
+    A flow is a duplicate when its features (ignoring Timestamp and Dst Port) and label
+    match an earlier row; the first occurrence is kept. Feature vectors that appear
+    under more than one label are removed entirely: their ground truth is
+    contradictory, so keeping either copy would be arbitrary.
     """
     raw, nonfinite, negative, cleaned_counts = [], [], [], []
     inf_cols, nan_cols, neg_cols, parts = [], [], [], []
@@ -388,20 +278,8 @@ def build_cleaned_rows(
 ) -> pd.DataFrame:
     """Return every row that survives row-wise cleaning, without de-duplication.
 
-    Meant for the ablation that shows what a naive pipeline would report: sampling and
-    splitting these rows puts copies of the same flow in both training and test sets.
-
-    Parameters
-    ----------
-    path : Path
-        Raw CSV file.
-    chunksize : int
-        Rows per chunk.
-
-    Returns
-    -------
-    pd.DataFrame
-        Cleaned rows with a categorical label.
+    Meant for the ablation that shows what a naive pipeline would report: splitting
+    these rows puts copies of the same flow in both training and test sets.
     """
     parts = [clean_chunk(chunk).kept for chunk in read_raw_in_chunks(path, chunksize)]
     rows = pd.concat(parts, ignore_index=True)
@@ -410,18 +288,7 @@ def build_cleaned_rows(
 
 
 def train_test_overlap(split: Split) -> pd.Series:
-    """Return the share of test flows per class whose vector also occurs in training.
-
-    Parameters
-    ----------
-    split : Split
-        Train/test partitions.
-
-    Returns
-    -------
-    pd.Series
-        Overlap share indexed by class label.
-    """
+    """Return the share of test flows per class whose vector also occurs in training."""
     train_hashes = set(flow_hash(split.X_train))
     in_train = flow_hash(split.X_test).isin(train_hashes)
     return in_train.groupby(split.y_test.to_numpy(), observed=True).mean()
@@ -433,9 +300,9 @@ def train_test_overlap(split: Split) -> pd.Series:
 def allocate_with_floor(class_counts: pd.Series, n_total: int, floor: int) -> pd.Series:
     """Return rows to draw per class: proportional, but at least min(size, floor).
 
-    Classes whose proportional share falls below their floor are fixed first. The
-    remaining budget is shared proportionally among the others with largest-remainder
-    rounding, so the allocation always sums to `n_total`.
+    Classes whose proportional share falls below their floor are fixed first; the rest
+    of the budget is shared proportionally with largest-remainder rounding, so the
+    allocation sums to `n_total`.
 
     Parameters
     ----------
@@ -444,7 +311,7 @@ def allocate_with_floor(class_counts: pd.Series, n_total: int, floor: int) -> pd
     n_total : int
         Total rows to draw.
     floor : int
-        Minimum rows per class (capped by the class size).
+        Minimum rows per class, capped by the class size.
 
     Returns
     -------
@@ -533,8 +400,7 @@ def split_sample(
     """Split the sample into stratified train and test partitions.
 
     Stratifying keeps the few FTP-BruteForce flows in the same proportion on both
-    sides; a purely random split could leave the test set with almost none. The split
-    is made once and the test set stays untouched until the final evaluation.
+    sides. The test set stays untouched until the final evaluation.
 
     Parameters
     ----------
@@ -563,18 +429,8 @@ def seconds_of_day(timestamps: pd.Series) -> pd.Series:
 
     The strings use a 12-hour clock without AM/PM: CIC lists the SSH attack at
     14:01-15:31, and the file writes it as 02:01-03:31. The capture ran from about
-    08:30 to 17:30, so hours 1-5 can only be afternoon and 8-12 morning or noon. Hours
-    6 and 7 do not occur; if they ever do, an error is raised rather than a guess.
-
-    Parameters
-    ----------
-    timestamps : pd.Series
-        CIC timestamp strings.
-
-    Returns
-    -------
-    pd.Series
-        Seconds since midnight on a 24-hour clock, same index.
+    08:30 to 17:30, so hours 1-5 are afternoon and 8-12 morning or noon; hours 6 and 7
+    do not occur and raise ValueError rather than being guessed.
     """
     clock = timestamps.astype(str).str.slice(11, 19)
     hour = clock.str.slice(0, 2).astype(int)
@@ -594,11 +450,10 @@ def time_ordered_split(
 ) -> Split:
     """Hold out the latest `test_size` of each class by time of day.
 
-    A random split puts near-identical flows of one attack session on both sides, so a
-    model could score well by recognising rows it has almost seen. Here every test flow
-    comes after every training flow of its class. The cut is made within each class
-    because the two attacks never overlap in time; a single cut-off would leave one
-    class without training or test flows.
+    A random split puts near-identical flows of one attack session on both sides; here
+    every test flow comes after every training flow of its class. The cut is made
+    within each class because the two attacks never overlap in time, so a single
+    cut-off would leave one class without training or test flows.
 
     Parameters
     ----------
@@ -623,21 +478,11 @@ def time_ordered_split(
 
 
 def assert_no_leakage(split: Split) -> dict[str, int]:
-    """Raise if a flow appears in both partitions, and return the counts checked.
+    """Raise AssertionError if a flow appears in both partitions; return the counts.
 
     Feature-vector hashes are compared rather than row indices, because the leakage
     that matters is an identical flow memorised in training and then "predicted" in
     testing. Uniqueness inside each partition is re-checked too.
-
-    Parameters
-    ----------
-    split : Split
-        Train/test partitions.
-
-    Returns
-    -------
-    dict[str, int]
-        Row and unique-vector counts per partition, and the number of shared vectors.
     """
     train_hashes = set(flow_hash(split.X_train))
     test_hashes = set(flow_hash(split.X_test))
@@ -660,15 +505,7 @@ def assert_no_leakage(split: Split) -> dict[str, int]:
 
 
 def save_split(split: Split, path: Path = config.SPLIT_PARQUET) -> None:
-    """Store which sample row went to which partition, so the exact split is reused.
-
-    Parameters
-    ----------
-    split : Split
-        Train/test partitions, indexed by sample row.
-    path : Path
-        Parquet file to write.
-    """
+    """Store which sample row went to which partition, so the exact split is reused."""
     assignment = pd.concat(
         [
             pd.DataFrame({"row": split.X_train.index, "partition": "train"}),
@@ -679,20 +516,7 @@ def save_split(split: Split, path: Path = config.SPLIT_PARQUET) -> None:
 
 
 def load_split(sample: pd.DataFrame, path: Path = config.SPLIT_PARQUET) -> Split:
-    """Rebuild the saved split from the sample and the stored row assignment.
-
-    Parameters
-    ----------
-    sample : pd.DataFrame
-        Sample the split was made from.
-    path : Path
-        Parquet file written by `save_split`.
-
-    Returns
-    -------
-    Split
-        Features and target for both partitions.
-    """
+    """Rebuild the saved split from the sample and the stored row assignment."""
     assignment = pd.read_parquet(path).set_index("row")["partition"]
     is_test = assignment.reindex(sample.index).eq("test").to_numpy()
     X = sample.drop(columns=LABEL)
@@ -704,20 +528,7 @@ def load_split(sample: pd.DataFrame, path: Path = config.SPLIT_PARQUET) -> Split
 
 
 def sha256_of(path: Path, block: int = 1 << 20) -> str:
-    """Return the SHA-256 of a file, read in 1 MB blocks.
-
-    Parameters
-    ----------
-    path : Path
-        File to hash.
-    block : int
-        Block size in bytes.
-
-    Returns
-    -------
-    str
-        Hex digest.
-    """
+    """Return the SHA-256 hex digest of a file, read in 1 MB blocks."""
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         while chunk := handle.read(block):
@@ -789,18 +600,7 @@ def save_sample(
 
 
 def load_sample(path: Path = config.SAMPLE_PARQUET) -> pd.DataFrame:
-    """Load the processed sample with the label as a categorical column.
-
-    Parameters
-    ----------
-    path : Path
-        Parquet file written by `save_sample`.
-
-    Returns
-    -------
-    pd.DataFrame
-        The sample.
-    """
+    """Load the processed sample with the label as a categorical column."""
     sample = pd.read_parquet(path)
     sample[LABEL] = sample[LABEL].astype("category")
     return sample
@@ -819,9 +619,8 @@ def unseen_day_sample(
     """Clean, de-duplicate and sample another day's file like the main day.
 
     Any flow whose feature vector (ignoring Timestamp and Dst Port) already appears in
-    `known` is removed: otherwise a "new day" score would partly re-test flows the
-    model was trained or tested on, and the false-alarm rate would look better than it
-    is.
+    `known` is removed; otherwise a "new day" score would partly re-test flows the
+    model was trained or tested on and understate the false-alarm rate.
 
     Parameters
     ----------
@@ -872,8 +671,8 @@ def unseen_day_sample(
 def load_or_build_unseen_day(known: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return the stored unseen-day sample if it exists, otherwise build and store it.
 
-    Building needs the 350 MB raw CSV; the stored Parquet (a few MB) allows running on
-    Google Colab without uploading that file.
+    Building needs the 350 MB raw CSV; the stored Parquet (a few MB) lets Google Colab
+    run without uploading that file.
 
     Parameters
     ----------

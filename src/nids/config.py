@@ -11,7 +11,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-# --- Raw data ------------------------------------------------------------------------
+# --- Raw data -------------------------------------------------------------------------
 # The Kaggle mirror renames the original AWS file
 # "Wednesday-14-02-2018_TrafficForML_CICFlowMeter.csv" to "02-14-2018.csv" (same day).
 # NIDS_RAW_DIR overrides the folder (e.g. a Google Drive folder on Colab); by default
@@ -24,8 +24,7 @@ RAW_DIR = Path(
 RAW_CSV = RAW_DIR / "02-14-2018.csv"
 ORIGINAL_AWS_FILENAME = "Wednesday-14-02-2018_TrafficForML_CICFlowMeter.csv"
 # Column descriptions are copied verbatim from CIC Table 3 ("List of extracted traffic
-# features by CICFlowMeter-V3"); notes on its gaps and copy errors sit in a separate
-# column, so the source wording and the interpretation stay apart.
+# features by CICFlowMeter-V3"); notes on its gaps sit in a separate column.
 FEATURE_REFERENCE_CSV = (
     PROJECT_ROOT / "data" / "reference" / "cicflowmeter_features.csv"
 )
@@ -36,28 +35,24 @@ DST_PORT_COL = "Dst Port"
 PROTOCOL_COL = "Protocol"
 FLOW_DURATION_COL = "Flow Duration"
 
-# Rows per chunk: about 125 MB of float64, which keeps peak memory low while the
-# per-chunk overhead stays negligible.
+# Rows per chunk: about 125 MB of float64.
 CHUNK_SIZE = 200_000
 
-# --- Cleaning and de-duplication -----------------------------------------------------
+# --- Cleaning and de-duplication ------------------------------------------------------
 # -1 is kept in these two columns because it means "no TCP window observed", not an
 # error. CIC does not document this; it is inferred from the data: -1 appears in 100% of
 # non-TCP flows (protocols 0 and 17), and in TCP flows only in the backward column and
-# only when the flow has no backward packets. Negative values anywhere else (durations,
-# inter-arrival times, rates) are physically impossible, so they mark broken records.
+# only when the flow has no backward packets. Negative values elsewhere are impossible.
 SENTINEL_NEGATIVE_COLS: tuple[str, ...] = ("Init Fwd Win Byts", "Init Bwd Win Byts")
 
-# Columns ignored when deciding whether two flows are duplicates.
-#  * Timestamp records when a flow was seen, not what it was; identical flows recorded
-#    at different seconds are the same observation for a model that never sees time.
-#  * Dst Port is excluded from the main model because it almost encodes the label
-#    (FTP = port 21, SSH = port 22). De-duplicating in this smaller feature space
-#    guarantees uniqueness in every larger space too, so the "with Dst Port" ablation
-#    also stays leakage-free.
+# Columns ignored when deciding whether two flows are duplicates. Timestamp records
+# when a flow was seen, not what it was. Dst Port almost encodes the label (FTP = 21,
+# SSH = 22) and is excluded from the main model; de-duplicating in this smaller space
+# guarantees uniqueness in every larger one, so the "with Dst Port" ablation also
+# stays leakage-free.
 DEDUP_IGNORE_COLS: tuple[str, ...] = (TIMESTAMP_COL, DST_PORT_COL)
 
-# --- Sampling ------------------------------------------------------------------------
+# --- Sampling -------------------------------------------------------------------------
 SEED = 42
 SAMPLE_SIZE = 75_000
 # Each class keeps at least min(class size, floor) rows. After de-duplication
@@ -65,7 +60,7 @@ SAMPLE_SIZE = 75_000
 # and make the class unlearnable.
 RARE_CLASS_FLOOR = 2_000
 
-# --- Splitting and modelling ---------------------------------------------------------
+# --- Splitting and modelling ----------------------------------------------------------
 # 80/20 leaves 60,000 flows for 5-fold cross-validation and 15,000 for a test set that
 # is touched once.
 TEST_SIZE = 0.20
@@ -75,9 +70,9 @@ CV_FOLDS = 5
 # so a model using them would learn the labelling procedure rather than the traffic.
 MODEL_EXCLUDED_COLS: tuple[str, ...] = (TIMESTAMP_COL, DST_PORT_COL)
 CATEGORICAL_COLS: tuple[str, ...] = (PROTOCOL_COL,)
-# Feature-selection ablation: 0.70 is a common "high correlation" cut-off; 0.95 is a
-# conservative setting that only merges near-duplicate columns. Testing both shows
-# whether any loss comes from removing redundancy or genuinely different information.
+# Feature-selection ablation: 0.70 is a common "high correlation" cut-off; 0.95 only
+# merges near-duplicate columns. Testing both shows whether any loss comes from
+# removing redundancy or genuinely different information.
 CORRELATION_THRESHOLDS: tuple[float, ...] = (0.70, 0.95)
 # Timing columns: durations, inter-arrival times, active/idle periods and per-second
 # rates. They change with network jitter even when two flows exchange exactly the same
@@ -85,7 +80,7 @@ CORRELATION_THRESHOLDS: tuple[float, ...] = (0.70, 0.95)
 # flags, windows), used to group near-identical flows.
 TIMING_COL_PATTERN = r"Duration|IAT|Active|Idle|/s$"
 
-# --- Outputs -------------------------------------------------------------------------
+# --- Outputs --------------------------------------------------------------------------
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 SAMPLE_PARQUET = PROCESSED_DIR / "sample_75k_dedup.parquet"
 MANIFEST_JSON = PROCESSED_DIR / "manifest.json"
@@ -107,7 +102,7 @@ FIGURES_DIR = REPORTS_DIR / "figures"
 TABLES_DIR = REPORTS_DIR / "tables"
 FIGURE_DPI = 300
 
-# --- Licence and citation ------------------------------------------------------------
+# --- Licence and citation -------------------------------------------------------------
 DATASET_LICENSE = (
     "CC BY 4.0 (Attribution 4.0 International), as listed for the Kaggle mirror"
 )

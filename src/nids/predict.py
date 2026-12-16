@@ -26,22 +26,12 @@ FINAL_MODEL_PATH = config.MODELS_DIR / "final_decision_tree_no_fingerprint.jobli
 def load_or_fit_final_model() -> BaseEstimator:
     """Return the recommended Decision Tree, fitted without the host fingerprint.
 
-    Notebook 04 saves this model. If the file is missing (for example in a fresh clone,
-    because models/ is not in the repository), it is rebuilt the same way: the Decision
-    Tree configuration with the best cross-validated macro F1 from the cached or re-run
-    search without the fingerprint columns (about 20 seconds), refitted on the 60,000
-    training flows. Only a file written by this function or notebook 04 into the local
-    models/ folder should be loaded, because joblib files can execute code.
-
-    Returns
-    -------
-    BaseEstimator
-        Fitted pipeline whose input has no host-fingerprint columns.
-
-    Raises
-    ------
-    ValueError
-        If the loaded model still uses the fingerprint columns.
+    If the file is missing (for example in a fresh clone, because models/ is not in the
+    repository), the Decision Tree configuration with the best cross-validated macro F1
+    from the cached or re-run search without the fingerprint columns (about 20 seconds)
+    is refitted on the 60,000 training flows. Only load files this project wrote into
+    models/, because joblib files can execute code. Raises ValueError if the model
+    still uses the fingerprint columns.
     """
     if FINAL_MODEL_PATH.exists():
         model = joblib.load(FINAL_MODEL_PATH)
@@ -66,9 +56,7 @@ def predict_csv(
 ) -> tuple[pd.DataFrame, int]:
     """Predict a label for every usable row of a CICFlowMeter CSV.
 
-    A Label column is optional: if present it is ignored, so a labelled test file can
-    be scored too. A missing feature column is an error rather than a silent default,
-    because inventing a value for a flow statistic would change the prediction.
+    A Label column is optional and ignored, so a labelled test file can be scored too.
 
     Parameters
     ----------
@@ -80,8 +68,14 @@ def predict_csv(
     Returns
     -------
     tuple[pd.DataFrame, int]
-        Frame with the row number in the file and the predicted label, and the number
-        of rows dropped by cleaning.
+        Row number and predicted label, and the number of rows dropped by cleaning.
+
+    Raises
+    ------
+    ValueError
+        If a feature column the model needs is missing, because inventing a value would
+        change the prediction; or, when `model` is None, if the stored model still uses
+        the fingerprint columns.
     """
     model = load_or_fit_final_model() if model is None else model
     frame = pd.concat(data.read_raw_in_chunks(Path(path)))
@@ -95,9 +89,8 @@ def predict_csv(
         frame[config.LABEL_COL] = "unknown"  # clean_chunk counts removals per label
     kept = data.clean_chunk(frame).kept
     predicted = model.predict(kept[expected])
-    return pd.DataFrame({"row": kept.index, "predicted_label": predicted}), len(
-        frame
-    ) - len(kept)
+    removed = len(frame) - len(kept)
+    return pd.DataFrame({"row": kept.index, "predicted_label": predicted}), removed
 
 
 def main() -> None:

@@ -55,10 +55,8 @@ def test_flow_hash_ignores_timestamp_and_port_but_not_features():
     chunk = _chunk(
         [
             {},
-            {
-                "Timestamp": "14/02/2018 09:00:00",
-                "Dst Port": 21.0,
-            },  # same flow, other time/port
+            # same flow, other time/port
+            {"Timestamp": "14/02/2018 09:00:00", "Dst Port": 21.0},
             {"Flow Duration": 101.0},  # different flow
             {"Flow Duration": 0.0},
             {"Flow Duration": -0.0},  # -0.0 must equal 0.0

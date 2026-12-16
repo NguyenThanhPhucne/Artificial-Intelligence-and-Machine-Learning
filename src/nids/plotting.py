@@ -77,23 +77,7 @@ def apply_style() -> None:
 
 
 def save_figure(fig: Figure, name: str, folder: Path = config.FIGURES_DIR) -> Path:
-    """Save a figure as a PNG at ``config.FIGURE_DPI`` and return its path.
-
-    Parameters
-    ----------
-    fig : Figure
-        Figure to save.
-    name : str
-        File name without extension.
-    folder : Path
-        Output directory, created if missing.
-
-    Returns
-    -------
-    Path
-        Path of the written PNG.
-
-    """
+    """Save a figure as a PNG at ``config.FIGURE_DPI`` and return its path."""
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{name}.png"
     fig.savefig(path, dpi=config.FIGURE_DPI, bbox_inches="tight")
@@ -104,21 +88,7 @@ def plot_class_distribution(raw_counts: pd.Series, train_counts: pd.Series) -> F
     """Plot class sizes in the raw file and in the training set as horizontal bars.
 
     The x-axis is logarithmic because FTP-BruteForce has 37 training flows next to
-    about 51,000 benign ones. Every bar carries its count and share as a direct label.
-
-    Parameters
-    ----------
-    raw_counts : pd.Series
-        Flow count per class in the raw file.
-    train_counts : pd.Series
-        Flow count per class in the training set.
-
-    Returns
-    -------
-    Figure
-        Two-panel figure.
-
-    """
+    about 51,000 benign ones."""
     fig, axes = plt.subplots(1, 2, figsize=(10, 2.8), sharey=True)
     panels = [
         (axes[0], raw_counts, f"Raw file ({raw_counts.sum():,} flows)"),
@@ -159,21 +129,7 @@ def plot_correlation_heatmap(corr: pd.DataFrame, annotate_above: float = 0.9) ->
     """Plot a lower-triangle heatmap of Pearson correlations on a fixed -1..1 scale.
 
     Values are printed only in cells with |r| >= `annotate_above`, the redundant
-    pairs; labelling all 190 cells would bury them.
-
-    Parameters
-    ----------
-    corr : pd.DataFrame
-        Square correlation matrix.
-    annotate_above : float
-        Absolute correlation from which a cell is labelled.
-
-    Returns
-    -------
-    Figure
-        Heatmap figure.
-
-    """
+    pairs; labelling all 190 cells would bury them."""
     # Dropping the first row and last column removes the empty diagonal edge.
     values = corr.to_numpy()[1:, :-1]
     rows, cols = corr.index[1:], corr.columns[:-1]
@@ -207,6 +163,65 @@ def plot_correlation_heatmap(corr: pd.DataFrame, annotate_above: float = 0.9) ->
     return fig
 
 
+def _tick_label(value: object) -> str:
+    """Return a grid value as a tick label; a missing value stands for None."""
+    if isinstance(value, float):
+        return "None" if np.isnan(value) else f"{value:g}"
+    return str(value)
+
+
+def plot_grid_heatmap(table: pd.DataFrame, score_label: str, title: str) -> Figure:
+    """Plot a grid-search score table as an annotated heatmap.
+
+    A missing row label stands for the parameter value None (for example an unlimited
+    `max_depth`), so it is printed as "None".
+
+    Parameters
+    ----------
+    table : pd.DataFrame
+        Mean score per pair of values: one parameter on the rows, one on the columns.
+    score_label : str
+        Name of the score, used for the colour bar.
+    title : str
+        Figure title.
+
+    Returns
+    -------
+    Figure
+        Heatmap with every cell's score printed to four decimals.
+    """
+    values = table.to_numpy(dtype=float)
+    fig, ax = plt.subplots(figsize=(7, 5))
+    image = ax.imshow(values, cmap="YlGnBu", aspect="auto")
+    middle = (np.nanmin(values) + np.nanmax(values)) / 2
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            ax.text(
+                j,
+                i,
+                f"{values[i, j]:.4f}",
+                ha="center",
+                va="center",
+                fontsize=8,
+                color="#ffffff" if values[i, j] > middle else INK,
+            )
+    rows = [_tick_label(v) for v in table.index]
+    cols = [_tick_label(v) for v in table.columns]
+    ax.set_xticks(range(len(cols)), cols)
+    ax.set_yticks(range(len(rows)), rows)
+    ax.set_xlabel(table.columns.name)
+    ax.set_ylabel(table.index.name)
+    ax.grid(False)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    bar = fig.colorbar(image, ax=ax, shrink=0.8, pad=0.02)
+    bar.set_label(score_label)
+    bar.outline.set_visible(False)
+    ax.set_title(title)
+    fig.tight_layout()
+    return fig
+
+
 def plot_class_boxplots(
     X: pd.DataFrame, y: pd.Series, columns: list[str], ncols: int = 3
 ) -> Figure:
@@ -214,25 +229,7 @@ def plot_class_boxplots(
 
     A symlog axis is linear near zero and logarithmic beyond, so zeros, the -1 window
     marker and multi-kilobyte values share one scale. Whiskers follow Tukey's
-    1.5 x IQR rule.
-
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Feature matrix.
-    y : pd.Series
-        Class labels aligned with `X`.
-    columns : list[str]
-        Features to draw, one panel each.
-    ncols : int
-        Panels per row.
-
-    Returns
-    -------
-    Figure
-        Grid of box plots.
-
-    """
+    1.5 x IQR rule."""
     nrows = int(np.ceil(len(columns) / ncols))
     fig, axes = plt.subplots(
         nrows, ncols, figsize=(4 * ncols, 3.3 * nrows), squeeze=False
@@ -256,7 +253,7 @@ def plot_class_boxplots(
             },
         )
         # Attack boxes often collapse to a single line, so the median takes the class
-        # colour to keep the class identifiable even with zero IQR.
+        # colour to stay identifiable with zero IQR.
         for patch, median, flier, cls in zip(
             boxes["boxes"], boxes["medians"], boxes["fliers"], CLASS_ORDER, strict=True
         ):
@@ -282,21 +279,7 @@ def plot_cv_comparison(scores: pd.DataFrame, metrics: dict[str, str]) -> Figure:
     """Plot baseline versus tuned cross-validation scores, one panel per metric.
 
     Every score is close to 1, so dots with +/- 1 SD bars on a zoomed axis show
-    differences that bars from zero would hide. Exact values belong in a table.
-
-    Parameters
-    ----------
-    scores : pd.DataFrame
-        Columns model, stage ("Baseline" or "Tuned"), metric, mean and std.
-    metrics : dict[str, str]
-        Metric name mapped to the panel title.
-
-    Returns
-    -------
-    Figure
-        Dot plot with one panel per metric.
-
-    """
+    differences that bars from zero would hide."""
     fig, axes = plt.subplots(
         1,
         len(metrics),
@@ -348,19 +331,7 @@ def plot_timing(timing: pd.DataFrame) -> Figure:
     """Plot training time and inference time per 1,000 flows as two bar panels.
 
     The quantities have different units, so each gets its own axis instead of a
-    dual-axis chart.
-
-    Parameters
-    ----------
-    timing : pd.DataFrame
-        Columns model, fit_seconds and predict_ms_per_1000.
-
-    Returns
-    -------
-    Figure
-        Two-panel bar chart.
-
-    """
+    dual-axis chart."""
     fig, axes = plt.subplots(
         1, 2, figsize=(10, 0.36 * len(MODEL_ORDER) + 1.2), sharey=True
     )
@@ -417,8 +388,6 @@ def plot_confusion_matrices(
     Returns
     -------
     Figure
-        Grid of confusion matrices.
-
     """
     from sklearn.metrics import confusion_matrix
 
@@ -475,21 +444,7 @@ def plot_cv_vs_test(table: pd.DataFrame, metrics: dict[str, str]) -> Figure:
     """Plot cross-validation mean ± SD next to the test score, one panel per metric.
 
     Both sit on one axis to show whether the test score falls inside the range the
-    cross-validation predicted.
-
-    Parameters
-    ----------
-    table : pd.DataFrame
-        Columns model, metric, cv_mean, cv_std and test.
-    metrics : dict[str, str]
-        Metric name mapped to the panel title.
-
-    Returns
-    -------
-    Figure
-        Dot plot with one panel per metric.
-
-    """
+    cross-validation predicted."""
     fig, axes = plt.subplots(
         1,
         len(metrics),
@@ -549,21 +504,7 @@ def plot_ablation(table: pd.DataFrame, variant_labels: dict[str, str]) -> Figure
     """Plot CV macro F1 (mean ± 1 SD) per pipeline variant, one panel per model.
 
     The main pipeline is black and the variants are grey; a vertical line at the main
-    score turns each change into a shift left or right of that line.
-
-    Parameters
-    ----------
-    table : pd.DataFrame
-        Columns model, variant, f1_macro_mean and f1_macro_std.
-    variant_labels : dict[str, str]
-        Variant key mapped to its axis label.
-
-    Returns
-    -------
-    Figure
-        Grid of dot plots.
-
-    """
+    score turns each change into a shift left or right of that line."""
     ncols = 4
     nrows = int(np.ceil(len(MODEL_ORDER) / ncols))
     variants = list(variant_labels)
@@ -614,23 +555,7 @@ def plot_ablation(table: pd.DataFrame, variant_labels: dict[str, str]) -> Figure
 
 
 def plot_importance(importance: pd.Series, title: str, xlabel: str) -> Figure:
-    """Plot the top features as horizontal bars, largest at the top, with values.
-
-    Parameters
-    ----------
-    importance : pd.Series
-        Importance per feature.
-    title : str
-        Axes title.
-    xlabel : str
-        Axis label.
-
-    Returns
-    -------
-    Figure
-        Bar chart.
-
-    """
+    """Plot the top features as horizontal bars, largest at the top, with values."""
     importance = importance.sort_values()
     fig, ax = plt.subplots(figsize=(7, 0.32 * len(importance) + 1))
     positions = np.arange(len(importance))
@@ -652,7 +577,7 @@ def plot_importance(importance: pd.Series, title: str, xlabel: str) -> Figure:
     return fig
 
 
-# --- Figures for EDA, scaling, comparison and learning curves ---
+# --- Figures for EDA, scaling, comparison and learning curves -------------------------
 
 
 def plot_histograms(
@@ -662,25 +587,7 @@ def plot_histograms(
 
     On a linear axis these heavy-tailed features fall almost entirely in the first
     bin, so the x-axis is symlog with bins spaced on the same scale. Skewness and
-    kurtosis are computed on the raw values.
-
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Training features.
-    columns : list[str]
-        Features to draw, one panel each.
-    stats : pd.DataFrame
-        Per-feature table with skewness and kurtosis columns.
-    ncols : int
-        Panels per row.
-
-    Returns
-    -------
-    Figure
-        Grid of histograms.
-
-    """
+    kurtosis are computed on the raw values."""
     nrows = int(np.ceil(len(columns) / ncols))
     fig, axes = plt.subplots(
         nrows, ncols, figsize=(4 * ncols, 2.9 * nrows), squeeze=False
@@ -739,8 +646,6 @@ def plot_scatter(
     Returns
     -------
     Figure
-        Scatter plot.
-
     """
     fig, ax = plt.subplots(figsize=(6.2, 4.4))
     rng = np.random.default_rng(seed)
@@ -781,25 +686,9 @@ def plot_scaling_comparison(
     """Plot one feature raw, after StandardScaler and after MinMaxScaler.
 
     Both scalers are linear, so the distribution shape is unchanged; only the axis
-    differs. The resulting range is printed under each panel: standardisation keeps
-    outliers far from the centre, while min-max squeezes the bulk of the data into a
-    tiny part of [0, 1] when one extreme value exists.
-
-    Parameters
-    ----------
-    raw : pd.Series
-        Raw values; its name becomes the figure title.
-    standard : np.ndarray
-        Values after StandardScaler fitted on the training set.
-    minmax : np.ndarray
-        Values after MinMaxScaler fitted on the training set.
-
-    Returns
-    -------
-    Figure
-        Three-panel histogram figure.
-
-    """
+    differs. The range printed under each panel shows standardisation keeping outliers
+    far from the centre, while min-max squeezes the bulk of the data into a tiny part
+    of [0, 1] when one extreme value exists."""
     fig, axes = plt.subplots(1, 3, figsize=(11, 2.8))
     panels = [
         (raw.to_numpy(), "Raw values"),
@@ -825,23 +714,8 @@ def plot_scaling_comparison(
 def plot_metric_bars(table: pd.DataFrame, metrics: dict[str, str]) -> Figure:
     """Plot every model's test-set score for each metric as horizontal bars.
 
-    All scores are above 0.98, so bars from zero would look identical. Each axis
-    starts just below the lowest score, the start is stated in the axis label, and
-    each bar carries its exact value.
-
-    Parameters
-    ----------
-    table : pd.DataFrame
-        Models as index, one column per metric.
-    metrics : dict[str, str]
-        Metric column mapped to the panel title.
-
-    Returns
-    -------
-    Figure
-        One bar panel per metric.
-
-    """
+    All scores are above 0.98, so bars from zero would look identical; each axis
+    starts just below the lowest score, and the start is stated in the axis label."""
     fig, axes = plt.subplots(
         1,
         len(metrics),
@@ -874,22 +748,7 @@ def plot_learning_curves(curves: dict[str, pd.DataFrame], ncols: int = 4) -> Fig
 
     A large persistent gap means over-fitting, two low curves mean under-fitting, and
     two curves meeting near 1.0 mean more data would not help. Panels share the
-    y-axis so models compare directly.
-
-    Parameters
-    ----------
-    curves : dict[str, pd.DataFrame]
-        Model name mapped to a table with train_flows, train_mean, train_std,
-        valid_mean and valid_std.
-    ncols : int
-        Panels per row.
-
-    Returns
-    -------
-    Figure
-        One panel per model.
-
-    """
+    y-axis so models compare directly."""
     nrows = int(np.ceil(len(curves) / ncols))
     fig, axes = plt.subplots(
         nrows, ncols, figsize=(3.4 * ncols, 2.7 * nrows), sharey=True, squeeze=False
@@ -938,21 +797,7 @@ def plot_decision_tree(pipeline, max_depth: int = 3) -> Figure:
     """Draw the fitted decision tree with scikit-learn's `plot_tree`.
 
     Thresholds are z-scores because the tree splits standardised inputs; the raw-unit
-    rules are printed by `evaluation.tree_rules_in_original_units`.
-
-    Parameters
-    ----------
-    pipeline : Pipeline
-        Fitted pipeline with "preprocess" and "model" steps.
-    max_depth : int
-        Number of levels to draw.
-
-    Returns
-    -------
-    Figure
-        Tree diagram.
-
-    """
+    rules are printed by `evaluation.tree_rules_in_original_units`."""
     from sklearn.tree import plot_tree
 
     model = pipeline.named_steps["model"]
@@ -970,8 +815,8 @@ def plot_decision_tree(pipeline, max_depth: int = 3) -> Figure:
         fontsize=7,
         ax=ax,
     )
-    # The default plot_tree palette would not match the class colours used elsewhere,
-    # so each node takes its majority-class colour, paler when the node is less pure.
+    # Nodes take their majority-class colour (paler when less pure) to match the
+    # other figures; the default plot_tree palette would not.
     for box in boxes:
         text = box.get_text()
         if "class = " not in text:
@@ -994,7 +839,7 @@ def plot_decision_tree(pipeline, max_depth: int = 3) -> Figure:
     return fig
 
 
-# --- Figures for association, class structure and generalisation ---
+# --- Figures for association, class structure and generalisation ----------------------
 
 PROTOCOL_NAMES = {0: "0 (HOPOPT)", 6: "6 (TCP)", 17: "17 (UDP)"}
 
@@ -1003,21 +848,7 @@ def plot_pearson_vs_spearman(pairs: pd.DataFrame, threshold: float = 0.7) -> Fig
     """Plot |Spearman| against |Pearson| for every feature pair, raw and after symlog.
 
     Points far above the y = x line are pairs whose relationship is monotonic but not
-    linear. If symlog suits the data, its points move towards the line.
-
-    Parameters
-    ----------
-    pairs : pd.DataFrame
-        Columns spearman, pearson_raw and pearson_symlog, one row per feature pair.
-    threshold : float
-        Reference cut-off drawn on both axes.
-
-    Returns
-    -------
-    Figure
-        Scatter plot.
-
-    """
+    linear. If symlog suits the data, its points move towards the line."""
     fig, ax = plt.subplots(figsize=(6.4, 5.6))
     spearman = pairs["spearman"].abs()
     ax.scatter(
@@ -1080,19 +911,7 @@ def plot_mosaic(counts: pd.DataFrame) -> Figure:
 
     Column width is proportional to the number of flows with that protocol and tile
     height to the class share within it, so tile area is proportional to its count.
-    Tiles too thin to label (the 37 FTP flows) are labelled above their column.
-
-    Parameters
-    ----------
-    counts : pd.DataFrame
-        Flow counts with protocols as index and classes as columns.
-
-    Returns
-    -------
-    Figure
-        Mosaic plot.
-
-    """
+    Tiles too thin to label (the 37 FTP flows) are labelled above their column."""
     counts = counts.reindex(
         columns=[
             c
@@ -1184,25 +1003,8 @@ def plot_mosaic(counts: pd.DataFrame) -> Figure:
 def plot_pair_matrix(X: pd.DataFrame, y: pd.Series, columns: list[str]) -> Figure:
     """Plot a scatter matrix of a few features coloured by class, on symlog values.
 
-    Meant for a subsample that keeps every FTP flow (see `eda.stratified_subsample`).
-    The diagonal shows each feature's per-class histogram; rare classes are drawn
-    last so benign points do not hide them.
-
-    Parameters
-    ----------
-    X : pd.DataFrame
-        Feature matrix.
-    y : pd.Series
-        Class labels aligned with `X`.
-    columns : list[str]
-        Features in the matrix.
-
-    Returns
-    -------
-    Figure
-        Pair plot.
-
-    """
+    Meant for a subsample that keeps every FTP flow (see `eda.stratified_subsample`);
+    rare classes are drawn last so benign points do not hide them."""
     from .features import symlog
 
     values = symlog(X[columns].astype(float))
@@ -1274,23 +1076,7 @@ def plot_importance_pair(
     """Plot the top impurity importances of two models side by side.
 
     A single tree concentrates its splits on a few columns, whereas a forest spreads
-    importance over many correlated columns; the pairing makes that visible.
-
-    Parameters
-    ----------
-    left, right : pd.Series
-        Importance per feature for each model.
-    titles : tuple[str, str]
-        Panel titles.
-    top : int
-        Number of features per panel.
-
-    Returns
-    -------
-    Figure
-        Two-panel bar chart.
-
-    """
+    importance over many correlated columns; the pairing makes that visible."""
     fig, axes = plt.subplots(1, 2, figsize=(11, 0.34 * top + 1.4))
     for ax, series, title in zip(axes, (left, right), titles, strict=True):
         chosen = series.nlargest(top).sort_values()
@@ -1316,23 +1102,9 @@ def plot_importance_pair(
 def plot_unseen_day(table: pd.DataFrame) -> Figure:
     """Plot each model's behaviour on traffic from an unseen day (15 February 2018).
 
-    Left: share of that day's benign flows raised as an attack (false alarms). Right:
-    share of each unseen DoS attack labelled as some attack (FTP or SSH); the rest is
-    labelled Benign and missed. The models never trained on DoS, so the right panel
-    measures whether they react to attack-like traffic, not whether they name it.
-
-    Parameters
-    ----------
-    table : pd.DataFrame
-        One row per model, with a "benign false alarms" column and one
-        "<attack> flagged" column per unseen attack.
-
-    Returns
-    -------
-    Figure
-        Two-panel bar chart.
-
-    """
+    The right panel shows the share of each unseen DoS attack labelled as some attack
+    (FTP or SSH). The models never trained on DoS, so it measures whether they react
+    to attack-like traffic, not whether they name it."""
     models_ = list(table.index)
     attacks = [c for c in table.columns if c.endswith(" flagged")]
     fig, (left, right) = plt.subplots(
@@ -1381,23 +1153,9 @@ def plot_neighbour_distance(
 ) -> Figure:
     """Plot each flow's distance to its nearest training flow as step histograms.
 
-    One outline per set, with the train-to-train set as the yardstick; bars show the
-    share of each set so sizes compare. A distance of exactly 0 cannot sit on a log
-    axis, so it is drawn in the first bin (floor 1e-7).
-
-    Parameters
-    ----------
-    curves : dict[str, np.ndarray]
-        Set label mapped to its nearest-training-flow distances.
-    threshold : float
-        Reference distance drawn as a vertical line.
-
-    Returns
-    -------
-    Figure
-        Histogram figure on a log x-axis.
-
-    """
+    The train-to-train set is the yardstick, and bars show the share of each set so
+    sizes compare. A distance of exactly 0 cannot sit on a log axis, so it is drawn
+    in the first bin (floor 1e-7)."""
     fig, ax = plt.subplots(figsize=(8, 4.2))
     floor = 1e-7
     bins = np.logspace(-7, 1, 33)

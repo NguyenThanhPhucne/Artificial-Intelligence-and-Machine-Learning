@@ -214,3 +214,129 @@ def test_cached_recomputes_when_the_data_changes_but_the_shape_does_not(
     assert joblib.load(tmp_path / "legacy.joblib")[
         "fingerprint"
     ] == models.data_fingerprint(X1)
+
+
+def test_make_search_uses_the_shared_folds_scorers_and_refit_metric():
+    flows = _toy_flows()
+    search = models.make_search(models.TREE, flows)
+    assert search.n_iter == config.N_SEARCH_ITER
+    assert search.refit == models.REFIT_METRIC
+    assert search.random_state == config.SEED
+    assert repr(search.cv) == repr(models.cv_splitter())
+    assert set(search.scoring) == set(models.scorers())
+    assert set(search.param_distributions) == set(models.search_spaces()[models.TREE])
+    assert not hasattr(search, "best_estimator_")
+
+
+def test_search_signature_matches_equal_searches_and_spots_changes():
+    flows = _toy_flows()
+    base = models.search_signature(models.make_search(models.TREE, flows))
+    # Built twice, the frozen scipy distributions differ as objects but not in value.
+    assert base == models.search_signature(models.make_search(models.TREE, flows))
+    assert base != models.search_signature(
+        models.make_search(models.TREE, flows, n_iter=5)
+    )
+    assert base != models.search_signature(
+        models.make_search(models.TREE, flows, seed=0)
+    )
+    assert base != models.search_signature(models.make_search(models.FOREST, flows))
+
+
+def test_load_or_run_search_refuses_a_cache_built_with_other_settings(
+    tmp_path, monkeypatch
+):
+    import joblib
+
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
+    flows = _toy_flows()
+    y = pd.Series(["Benign"] * len(flows))
+    stored_search = models.make_search(models.TREE, flows)
+    run = models.SearchRun(models.TREE, stored_search, 1.0, 0.1, 0.01)
+    joblib.dump(
+        {"fingerprint": models.data_fingerprint(flows, y), "run": run},
+        models._cache_path(models.TREE, config.N_SEARCH_ITER, config.SEED),
+    )
+    same = models.make_search(models.TREE, flows)
+    assert models.load_or_run_search(models.TREE, flows, y, search=same) is not None
+    # Same n_iter and seed, so the same cache file, but another refit metric
+    other = models.make_search(models.TREE, flows).set_params(refit="f1_macro")
+    with pytest.raises(ValueError, match="settings"):
+        models.load_or_run_search(models.TREE, flows, y, search=other)
+
+
+def test_grid_search_cache_is_checked_against_the_notebook_grid(tmp_path, monkeypatch):
+    import joblib
+    from sklearn.model_selection import GridSearchCV
+
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
+    flows = _toy_flows()
+    y = pd.Series(["Benign"] * len(flows))
+    pipeline = features.build_pipeline(
+        flows, models.default_estimators()[models.TREE], sampler=models.make_smote()
+    )
+
+    def grid(leaves):
+        return GridSearchCV(
+            pipeline,
+            {**models.tree_grid(), "model__min_samples_leaf": leaves},
+            scoring=models.scorers(),
+            refit=models.REFIT_METRIC,
+            cv=models.cv_splitter(),
+        )
+
+    joblib.dump(
+        {
+            "fingerprint": models.data_fingerprint(flows, y),
+            "search": grid([1, 2]),
+            "seconds": 3.0,
+        },
+        tmp_path / f"decision_tree_grid_seed{config.SEED}.joblib",
+    )
+    assert models.load_or_run_grid_search(flows, y, search=grid([1, 2]))[1] == 3.0
+    with pytest.raises(ValueError, match="settings"):
+        models.load_or_run_grid_search(flows, y, search=grid([1, 5]))
+
+
+def test_search_signature_spots_preprocessing_and_scorer_changes():
+    from sklearn.metrics import make_scorer, recall_score
+
+    flows = _toy_flows()
+    search = models.make_search(models.TREE, flows)
+    base = models.search_signature(search)
+    with_port = features.build_pipeline(
+        flows,
+        models.default_estimators()[models.TREE],
+        sampler=models.make_smote(),
+        include_dst_port=True,
+    )
+    assert base != models.search_signature(
+        models.make_search(models.TREE, flows).set_params(estimator=with_port)
+    )
+    other_recall = make_scorer(
+        recall_score, labels=["Benign"], average="macro", zero_division=0
+    )
+    assert base != models.search_signature(
+        models.make_search(models.TREE, flows).set_params(
+            scoring={**models.scorers(), "recall_ftp": other_recall}
+        )
+    )
+
+
+def test_cache_file_follows_the_n_iter_and_seed_of_the_given_search(
+    tmp_path, monkeypatch
+):
+    import joblib
+
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
+    flows = _toy_flows()
+    y = pd.Series(["Benign"] * len(flows))
+    search = models.make_search(models.TREE, flows, n_iter=5, seed=7)
+    joblib.dump(
+        {
+            "fingerprint": models.data_fingerprint(flows, y),
+            "run": models.SearchRun(models.TREE, search, 1.0, 0.1, 0.01),
+        },
+        models._cache_path(models.TREE, 5, 7),
+    )
+    run = models.load_or_run_search(models.TREE, flows, y, search=search)
+    assert run.search.n_iter == 5
